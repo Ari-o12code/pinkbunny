@@ -259,3 +259,11 @@ dd {
   color: var(--pink-600);
   display: block;
 }
+.widget {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 12px;
+}
+.widget .card {
+  margin-top: 12px;
+}

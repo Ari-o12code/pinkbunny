@@ -45,6 +45,7 @@ const security = {
   "Referrer-Policy": "no-referrer",
   "Strict-Transport-Security": "max-age=63072000",
 };
+const noFraming = { "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'" };
 writeFileSync(
   join(out, "config.json"),
   JSON.stringify(
@@ -52,6 +53,12 @@ writeFileSync(
       version: 3,
       routes: [
         { src: "/(.*)", headers: security, continue: true },
+        // Only the widget may be framed. API routes set their own headers.
+        {
+          src: "^/(?!widget\\.html$|anchor(?:/|$)|relayer(?:/|$)|health$|\\.well-known/).*",
+          headers: noFraming,
+          continue: true,
+        },
         { src: "^/\\.well-known/stellar\\.toml$", dest: "/api" },
         { src: "^/(anchor|relayer)(/.*)?$", dest: "/api" },
         { src: "^/health$", dest: "/api" },

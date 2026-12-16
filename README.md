@@ -11,7 +11,7 @@ Testnet and devnet only.
   (hook data, Solana burn builder, burn guard, attested-message check, hidden sponsored Stellar account, Iris poller).
 - `contracts/escrow`: Soroban escrow for P2P cash-out (lock, mark paid, release with fee, refund after deadline, admin resolve).
   Configuration is set at deploy.
-- `apps/web`: the PinkBunny site.
+- `apps/web`: the PinkBunny site, the embeddable widget (`widget.html`) and its loader (`embed.js`).
 - `services/relayer`: fee relayer. Opens sponsored accounts the user signs for, pays for `mint_and_forward`, and covers the fee on the user's USDC payment to a listed payout partner
   after checking the attested message it fetched from Circle. It never holds user funds.
 - `services/anchor`: test anchor (SEP-1, SEP-10, SEP-24) for NGN, GHS and TRY withdrawals. Payouts are simulated.
@@ -36,6 +36,20 @@ pnpm --filter @cashout/live-bridge start
 Without a `.env`, the run makes throwaway keys in memory and waits for you to fund the printed Solana address
 (devnet SOL and devnet USDC). The `live-bridge` workflow on GitHub does the same. See `services/live-bridge/.env.example`.
 No key is ever committed, and `scripts/check-secrets.sh` and gitleaks run on every push.
+
+## Widget
+
+Any site can offer PinkBunny cash-out with one script. The widget runs on the PinkBunny origin in an iframe or a popup, so the user's device key, wallet prompts and payout details never pass through the host page.
+
+```html
+<script src="https://pinkbunny-psi.vercel.app/embed.js"></script>
+<div data-pinkbunny data-amount="5" data-route="ngn-p2p" data-lock></div>
+<button data-pinkbunny-open data-amount="5" data-route="ngn-p2p" data-lock>Cash out</button>
+```
+
+`data-amount`, `data-route` and `data-chain` preset the form, and `data-lock` fixes the amount and route. Pages that need events call `PinkBunny.mount(element, options)` or `PinkBunny.open(options)` with an `onEvent` callback, which receives `ready`, `stage`, `done` and `error`. Events name the stage only and carry no amount, account or error text. `/widget-demo.html` shows both modes on a sample host page.
+
+Some wallet extensions do not inject into iframes, so the popup is the safer choice for Solana and EVM sources.
 
 ## P2P Cash-out
 
