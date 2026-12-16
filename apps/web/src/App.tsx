@@ -3,22 +3,26 @@ import { APP_NAME, TAGLINE } from "./brand";
 import { BunnyMark } from "./BunnyMark";
 import { FEE_BPS, ROUTES } from "./routes";
 import { Illustration } from "./Illustration";
+import { CHAINS } from "./chains";
 
 type Step = "form" | "review" | "track";
-const STAGES = [
-  "USDC leaves your Solana wallet",
+const stagesFor = (chain: string) => [
+  `USDC leaves your ${chain} wallet`,
   "Circle confirms the transfer",
   "USDC arrives on Stellar",
   "Payout sent to your account",
 ];
 
 export default function App() {
+  const [chainId, setChainId] = useState(CHAINS[0].id);
   const [amount, setAmount] = useState("25");
   const [routeId, setRouteId] = useState(ROUTES[0].id);
   const [account, setAccount] = useState("");
   const [step, setStep] = useState<Step>("form");
   const [stage, setStage] = useState(0);
   const route = ROUTES.find((r) => r.id === routeId)!;
+  const chain = CHAINS.find((c) => c.id === chainId)!;
+  const stages = stagesFor(chain.label);
 
   const q = useMemo(() => {
     const a = Number(amount) || 0;
@@ -31,7 +35,7 @@ export default function App() {
     setStep("track");
     setStage(0);
     // Demo timing until the live bridge is wired in.
-    STAGES.forEach((_, i) => setTimeout(() => setStage(i + 1), 1400 * (i + 1)));
+    stages.forEach((_, i) => setTimeout(() => setStage(i + 1), 1400 * (i + 1)));
   }
 
   return (
@@ -45,7 +49,9 @@ export default function App() {
       <main className="grid">
         <section className="hero">
           <h1>{TAGLINE}</h1>
-          <p>No Stellar wallet to set up. Pick where the money should land and confirm once in Phantom.</p>
+          <p>
+            No Stellar wallet to set up. Send from Solana, Base or Ethereum, pick where the money lands, confirm once.
+          </p>
           <Illustration />
         </section>
 
@@ -57,6 +63,22 @@ export default function App() {
                 if (valid) setStep("review");
               }}
             >
+              <fieldset>
+                <legend>Send from</legend>
+                <div className="chips">
+                  {CHAINS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`chip ${c.id === chainId ? "on" : ""}`}
+                      aria-pressed={c.id === chainId}
+                      onClick={() => setChainId(c.id)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
               <label>
                 You send
                 <div className="field">
@@ -65,7 +87,7 @@ export default function App() {
                     value={amount}
                     onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
                   />
-                  <span>USDC on Solana</span>
+                  <span>USDC on {chain.label}</span>
                 </div>
               </label>
               <fieldset>
@@ -98,7 +120,9 @@ export default function App() {
               <h2>Check and confirm</h2>
               <dl>
                 <dt>You send</dt>
-                <dd>{q.a.toFixed(2)} USDC</dd>
+                <dd>
+                  {q.a.toFixed(2)} USDC on {chain.label}
+                </dd>
                 <dt>Fee</dt>
                 <dd>{q.fee.toFixed(2)} USDC</dd>
                 <dt>To</dt>
@@ -110,7 +134,7 @@ export default function App() {
                   {fmt(q.receive)} {route.currency}
                 </dd>
               </dl>
-              <button onClick={start}>Confirm in Phantom</button>
+              <button onClick={start}>Confirm in {chain.wallet}</button>
               <button className="ghost" onClick={() => setStep("form")}>
                 Back
               </button>
@@ -119,15 +143,15 @@ export default function App() {
 
           {step === "track" && (
             <div>
-              <h2>{stage >= STAGES.length ? "Money sent" : "On its way"}</h2>
+              <h2>{stage >= stages.length ? "Money sent" : "On its way"}</h2>
               <ol className="stages">
-                {STAGES.map((s, i) => (
+                {stages.map((s, i) => (
                   <li key={s} className={i < stage ? "done" : i === stage ? "now" : ""}>
                     {s}
                   </li>
                 ))}
               </ol>
-              {stage >= STAGES.length && <button onClick={() => setStep("form")}>Send another</button>}
+              {stage >= stages.length && <button onClick={() => setStep("form")}>Send another</button>}
             </div>
           )}
         </section>
