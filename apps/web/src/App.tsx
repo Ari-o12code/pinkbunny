@@ -4,6 +4,7 @@ import { BunnyMark } from "./BunnyMark";
 import { FEE_BPS, ROUTES } from "./routes";
 import { Illustration } from "./Illustration";
 import { CHAINS, type SourceChain } from "./chains";
+import { accountError, accountHint, amountError, feeFor, formatUsdc, normalizeAccount, parseUsdc } from "./validate";
 
 type Step = "form" | "review" | "track";
 const stagesFor = (c: SourceChain) =>
@@ -28,11 +29,13 @@ export default function App() {
   const stages = stagesFor(chain);
 
   const q = useMemo(() => {
-    const a = Number(amount) || 0;
-    const fee = (a * FEE_BPS) / 10_000;
-    return { a, fee, receive: (a - fee) * route.testRate };
+    const units = parseUsdc(amount) ?? 0n;
+    const fee = feeFor(units, FEE_BPS);
+    return { units, fee, receive: (Number(units - fee) / 1e6) * route.testRate };
   }, [amount, route]);
-  const valid = q.a >= 1 && q.a <= 5000 && account.trim().length >= 4;
+  const amountErr = amountError(amount);
+  const accountErr = accountError(route.currency, account);
+  const valid = !amountErr && !accountErr;
 
   function start() {
     setStep("track");
@@ -88,11 +91,14 @@ export default function App() {
                 <div className="field">
                   <input
                     inputMode="decimal"
+                    maxLength={19}
                     value={amount}
+                    aria-invalid={!!amountErr}
                     onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
                   />
                   <span>USDC on {chain.label}</span>
                 </div>
+                {amount && amountErr && <small className="err">{amountErr}</small>}
                 {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
               </label>
               <fieldset>
@@ -112,10 +118,19 @@ export default function App() {
               <label>
                 {route.rail === "Mobile money" ? "Mobile money number" : "Account number"}
                 <div className="field">
-                  <input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Test details only" />
+                  <input
+                    value={account}
+                    maxLength={40}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={!!account && !!accountErr}
+                    onChange={(e) => setAccount(e.target.value)}
+                    placeholder={`Test details: ${accountHint(route.currency)}`}
+                  />
                 </div>
+                {account && accountErr && <small className="err">{accountErr}</small>}
               </label>
-              <Quote fee={q.fee} receive={q.receive} currency={route.currency} />
+              <Quote fee={formatUsdc(q.fee)} receive={q.receive} currency={route.currency} />
               <button disabled={!valid}>Continue</button>
             </form>
           )}
@@ -126,13 +141,13 @@ export default function App() {
               <dl>
                 <dt>You send</dt>
                 <dd>
-                  {q.a.toFixed(2)} USDC on {chain.label}
+                  {formatUsdc(q.units)} USDC on {chain.label}
                 </dd>
                 <dt>Fee</dt>
-                <dd>{q.fee.toFixed(2)} USDC</dd>
+                <dd>{formatUsdc(q.fee)} USDC</dd>
                 <dt>To</dt>
                 <dd>
-                  {route.label}, {account}
+                  {route.label}, {normalizeAccount(account)}
                 </dd>
                 <dt>They receive about</dt>
                 <dd>
@@ -165,10 +180,10 @@ export default function App() {
   );
 }
 
-function Quote({ fee, receive, currency }: { fee: number; receive: number; currency: string }) {
+function Quote({ fee, receive, currency }: { fee: string; receive: number; currency: string }) {
   return (
     <div className="quote">
-      <span>Fee {fee.toFixed(2)} USDC</span>
+      <span>Fee {fee} USDC</span>
       <span>
         They receive about{" "}
         <b>
