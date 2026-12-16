@@ -7,7 +7,7 @@ import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/p
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
 import { TEST_RATES } from "@cashout/core/src/testRates";
-import { FEE_BPS, PAYSTACK_TEST_ACCOUNT, simulatedRail, type Bank, type Rail } from "./rails.js";
+import { approvesTransfers, FEE_BPS, PAYSTACK_TEST_ACCOUNT, simulatedRail, type Bank, type Rail } from "./rails.js";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface AnchorConfig {
@@ -359,6 +359,14 @@ ${
       interactiveTokenHash: "", // single use
     });
     return page(c, "Almost done", "<p>Return to your wallet to send the USDC.</p>");
+  });
+
+  // Paystack's Transfer approvals URL: 200 approves, 400 rejects.
+  app.post("/paystack/approve", async (c) => {
+    const payload: unknown = await c.req.json().catch(() => null);
+    if (await approvesTransfers(deps.store, payload)) return c.json({ approved: true });
+    console.warn("paystack approval rejected");
+    return bad(c, "transfer not recognised");
   });
 
   app.get("/sep24/status/:id", async (c) => {

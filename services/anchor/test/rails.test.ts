@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { amountOutMinor, paystackRail, railFromEnv, simulatedRail } from "../src/rails.js";
+import { amountOutMinor, approvesTransfers, paystackRail, railFromEnv, simulatedRail } from "../src/rails.js";
+import { MemoryStore } from "../src/store.js";
 import type { Withdrawal } from "../src/store.js";
 
 const withdrawal = (over: Partial<Withdrawal> = {}): Withdrawal => ({
@@ -109,5 +110,39 @@ describe("payout rails", () => {
     const { calls, get } = fakePaystack({});
     expect(await paystackRail("sk_test_x", get).pay(withdrawal({ currency: "GHS" }))).toMatch(/^SIMULATED-/);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("Paystack transfer approval", () => {
+  const id = "5f0c6a52-6a1e-4f3b-9c1d-2b7e8a9f0c11";
+  const amount = amountOutMinor("25", "NGN");
+  const store = async (over: Partial<Withdrawal> = {}) => {
+    const s = new MemoryStore();
+    await s.put(withdrawal({ id, ...over }));
+    return s;
+  };
+
+  it("approves a transfer the anchor is paying, for the exact amount", async () => {
+    expect(await approvesTransfers(await store(), { reference: `pinkbunny-${id}`, amount })).toBe(true);
+    expect(await approvesTransfers(await store(), { transfers: [{ reference: `pinkbunny-${id}`, amount }] })).toBe(
+      true,
+    );
+  });
+
+  it("rejects anything else", async () => {
+    const s = await store();
+    expect(await approvesTransfers(s, { reference: `pinkbunny-${id}`, amount: amount + 1 })).toBe(false);
+    expect(await approvesTransfers(s, { reference: "pinkbunny-5f0c6a52-0000-4f3b-9c1d-2b7e8a9f0c11", amount })).toBe(
+      false,
+    );
+    expect(await approvesTransfers(s, { reference: id, amount })).toBe(false);
+    expect(await approvesTransfers(s, { transfers: [] })).toBe(false);
+    expect(await approvesTransfers(s, null)).toBe(false);
+    expect(
+      await approvesTransfers(await store({ status: "completed" }), { reference: `pinkbunny-${id}`, amount }),
+    ).toBe(false);
+    expect(await approvesTransfers(await store({ currency: "GHS" }), { reference: `pinkbunny-${id}`, amount })).toBe(
+      false,
+    );
   });
 });

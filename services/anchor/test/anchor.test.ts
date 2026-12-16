@@ -6,7 +6,7 @@ import { signJwt, verifyJwt } from "../src/jwt.js";
 import { processPayment } from "../src/payout.js";
 import { toIncoming } from "../src/watch.js";
 import { MemoryStore } from "../src/store.js";
-import type { Rail } from "../src/rails.js";
+import { amountOutMinor, type Rail } from "../src/rails.js";
 
 const BASE = "https://anchor.test";
 const HOME = "anchor.test";
@@ -346,5 +346,33 @@ describe("payment watcher", () => {
     ["native asset", { asset_code: undefined, asset_issuer: undefined, asset_type: "native" }],
   ])("ignores a %s", (_, patch) => {
     expect(toIncoming({ ...base, ...patch })).toBeNull();
+  });
+});
+
+describe("Paystack transfer approval route", () => {
+  it("approves a transfer in flight and rejects others", async () => {
+    const { app, store } = setup();
+    const id = "9b1e2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d";
+    await store.put({
+      id,
+      account: "G",
+      status: "pending_anchor",
+      amountIn: "10",
+      currency: "NGN",
+      memo: "m",
+      interactiveTokenHash: "",
+      interactiveExpires: 0,
+      startedAt: new Date(0).toISOString(),
+    });
+    const approve = (body: unknown) =>
+      app.request("/paystack/approve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const amount = amountOutMinor("10", "NGN");
+    expect((await approve({ reference: `pinkbunny-${id}`, amount })).status).toBe(200);
+    expect((await approve({ reference: `pinkbunny-${id}`, amount: amount * 2 })).status).toBe(400);
+    expect((await app.request("/paystack/approve", { method: "POST", body: "nope" })).status).toBe(400);
   });
 });

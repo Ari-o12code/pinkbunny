@@ -1,7 +1,7 @@
 // Payout rails. Paystack test mode sends NGN to a Nigerian bank; every other payout is simulated.
 import { randomBytes } from "node:crypto";
 import { TEST_RATES } from "@cashout/core/src/testRates";
-import type { Withdrawal } from "./store.js";
+import type { Store, Withdrawal } from "./store.js";
 
 export interface Bank {
   name: string;
@@ -36,6 +36,26 @@ export const simulatedRail: Rail = {
 };
 
 const PAYSTACK = "https://api.paystack.co";
+const REFERENCE = /^pinkbunny-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const reference = (w: Withdrawal) => `pinkbunny-${w.id}`.toLowerCase();
+
+/**
+ * Paystack transfer approval: every transfer in the payload must be one this anchor is paying right now,
+ * for the exact amount. Paystack posts the payload it was sent; a bulk payload carries a transfers list.
+ */
+export async function approvesTransfers(store: Store, payload: unknown): Promise<boolean> {
+  const body = payload as { transfers?: unknown };
+  const items = Array.isArray(body?.transfers) ? body.transfers : [payload];
+  if (items.length === 0 || items.length > 50) return false;
+  for (const item of items) {
+    const { reference: ref, amount } = (item ?? {}) as { reference?: unknown; amount?: unknown };
+    const id = typeof ref === "string" ? REFERENCE.exec(ref)?.[1] : undefined;
+    const w = id && (await store.get(id));
+    if (!w || w.status !== "pending_anchor" || w.currency !== "NGN" || !w.amountIn) return false;
+    if (Number(amount) !== amountOutMinor(w.amountIn, "NGN")) return false;
+  }
+  return true;
+}
 
 export function paystackRail(secret: string, get: typeof fetch = fetch, fallback: Rail = simulatedRail): Rail {
   // Test mode only: a legacy secret key or a restricted key.
@@ -81,7 +101,7 @@ export function paystackRail(secret: string, get: typeof fetch = fetch, fallback
         source: "balance",
         amount: amountOutMinor(w.amountIn, "NGN"),
         recipient: recipient_code,
-        reference: `pinkbunny-${w.id}`.toLowerCase(),
+        reference: reference(w),
         reason: "PinkBunny cash-out",
       });
       if (t.status === "otp")
