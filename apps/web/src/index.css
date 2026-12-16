@@ -254,3 +254,8 @@ dd {
   color: var(--white);
   border-color: var(--ink);
 }
+
+.err {
+  color: var(--pink-600);
+  display: block;
+}
