@@ -50,10 +50,14 @@
         color: #fff;
         cursor: pointer;
       }
-      code {
-        display: block;
-        white-space: pre-wrap;
+      h1 {
+        font-size: 22px;
+        margin: 0 0 16px;
+      }
+      pre {
+        overflow-x: auto;
         font-size: 13px;
+        line-height: 1.5;
         background: #f0f0ec;
         padding: 12px;
         border-radius: 10px;
@@ -63,8 +67,9 @@
   <body>
     <main>
       <section>
+        <h1>Example host app</h1>
         <div class="panel">
-          <p>Example host app, your earnings</p>
+          <p>Your earnings</p>
           <p class="balance">5.00 USDC</p>
           <button data-pinkbunny-open data-amount="5" data-route="ngn-p2p" data-lock>Cash out in a popup</button>
         </div>
@@ -81,10 +86,11 @@
           </button>
         </div>
         <p>This page stands in for any app that embeds PinkBunny. Cash-out needs two lines:</p>
-        <code
-          >&lt;script src="https://pinkbunny-psi.vercel.app/embed.js"&gt;&lt;/script&gt; &lt;div data-pinkbunny
-          data-amount="5" data-route="ngn-p2p" data-lock&gt;&lt;/div&gt;</code
-        >
+        <pre><code>&lt;script src="https://pinkbunny-psi.vercel.app/embed.js"&gt;&lt;/script&gt;
+&lt;div data-pinkbunny data-amount="5" data-route="ngn-p2p" data-lock&gt;&lt;/div&gt;</code></pre>
+        <p>A checkout button needs the shop's Stellar account, the amount and an order reference:</p>
+        <pre><code>&lt;button data-pinkbunny-checkout-open data-merchant="G..." data-amount="2"
+  data-reference="order-42"&gt;Pay&lt;/button&gt;</code></pre>
       </section>
       <section data-pinkbunny data-amount="5" data-route="ngn-p2p" data-lock></section>
     </main>
