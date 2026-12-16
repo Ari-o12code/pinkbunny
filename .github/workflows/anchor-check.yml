@@ -17,15 +17,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Start our anchor
         working-directory: services/anchor
+        # The keys go straight to a gitignored .env and are never printed.
         run: |
-          signing=$(node -e 'console.log(require("@stellar/stellar-sdk").Keypair.random().secret())')
-          dist=$(node -e 'console.log(require("@stellar/stellar-sdk").Keypair.random().publicKey())')
-          jwt=$(openssl rand -hex 32)
-          echo "::add-mask::$signing"
-          echo "::add-mask::$jwt"
-          ANCHOR_HOME_DOMAIN=localhost:8787 ANCHOR_BASE_URL=http://localhost:8787 \
-          ANCHOR_SIGNING_SECRET="$signing" ANCHOR_JWT_SECRET="$jwt" ANCHOR_DISTRIBUTION_ACCOUNT="$dist" \
-            nohup pnpm start > anchor.log 2>&1 &
+          umask 077
+          node -e '
+            const { Keypair } = require("@stellar/stellar-sdk");
+            const { randomBytes } = require("node:crypto");
+            console.log([
+              "ANCHOR_HOME_DOMAIN=localhost:8787",
+              "ANCHOR_BASE_URL=http://localhost:8787",
+              "ANCHOR_SIGNING_SECRET=" + Keypair.random().secret(),
+              "ANCHOR_JWT_SECRET=" + randomBytes(32).toString("hex"),
+              "ANCHOR_DISTRIBUTION_ACCOUNT=" + Keypair.random().publicKey(),
+            ].join("\n"));
+          ' > .env
+          nohup pnpm start > anchor.log 2>&1 &
           for i in $(seq 30); do curl -sf http://localhost:8787/.well-known/stellar.toml > /dev/null && exit 0; sleep 1; done
           cat anchor.log
           exit 1
