@@ -23,20 +23,4 @@ export function amountError(s: string): string | null {
   return null;
 }
 
-// Digits only after spaces and dashes are removed. Formats per rail and currency.
-const ACCOUNT_RULES: Record<string, { re: RegExp; hint: string }> = {
-  NGN: { re: /^\d{10}$/, hint: "a 10-digit NUBAN account number" },
-  GHS: { re: /^(?:233|0)\d{9}$/, hint: "a Ghana mobile number, like 0241234567" },
-  TRY: { re: /^TR\d{24}$/, hint: "a Turkish IBAN, like TR followed by 24 digits" },
-  USD: { re: /^\d{4,17}$/, hint: "an account number of 4 to 17 digits" },
-};
-
-export const normalizeAccount = (s: string) => s.replace(/[\s-]/g, "").toUpperCase();
-
-export function accountError(currency: string, s: string): string | null {
-  const rule = ACCOUNT_RULES[currency];
-  if (!rule) return "This payout route is not available";
-  return rule.re.test(normalizeAccount(s)) ? null : `Enter ${rule.hint}`;
-}
-
-export const accountHint = (currency: string) => ACCOUNT_RULES[currency]?.hint ?? "";
+export { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
