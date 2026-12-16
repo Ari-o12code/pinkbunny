@@ -1,0 +1,16 @@
+{
+  "name": "pinkbunny",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint packages services apps/web/src",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "oxlint": "^1.98.0",
+    "prettier": "^3.10.3"
+  }
+}
