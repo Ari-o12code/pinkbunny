@@ -13,6 +13,8 @@ import {
   buildDepositForBurnWithHook,
   buildSponsoredAccountTx,
   checkAttestedMessage,
+  ReplayGuard,
+  SOURCES,
   contractToBytes32,
   decodeBurnParams,
   decodeForwarderHookData,
@@ -171,14 +173,15 @@ describe("attested message check and mint_and_forward", () => {
         sourceDomain: DOMAIN.solana,
         destinationDomain: DOMAIN.stellar,
         nonce: new Uint8Array(32).fill(7),
-        sender: new Uint8Array(32),
+        sender: SOURCES[DOMAIN.solana].messenger,
         recipient: contractToBytes32(STELLAR.messengerMinter),
         destinationCaller: fwd,
         minFinalityThreshold: 2000,
         finalityThresholdExecuted: 2000,
+        ...over,
         burn: {
           version: 1,
-          burnToken: new Uint8Array(32),
+          burnToken: SOURCES[DOMAIN.solana].usdc,
           mintRecipient: fwd,
           amount: 1_500_000n,
           messageSender: new Uint8Array(32),
@@ -186,10 +189,12 @@ describe("attested message check and mint_and_forward", () => {
           feeExecuted: 0n,
           expirationBlock: 0n,
           hookData: encodeForwarderHookData(user),
+          ...over.burn,
         },
-        ...over,
       }),
     );
+  const problems = (over: any, expect: any = {}) =>
+    checkAttestedMessage(msg(over), { recipient: user, ...expect }).problems;
   it("parses what it builds", () => expect(parseCctpMessage(Buffer.from(msg(), "hex")).burn.amount).toBe(1_500_000n));
   it("accepts the expected message", () =>
     expect(checkAttestedMessage(msg(), { recipient: user, amount: 1_500_000n }).ok).toBe(true));
@@ -197,6 +202,37 @@ describe("attested message check and mint_and_forward", () => {
     expect(checkAttestedMessage(msg(), { recipient: Keypair.random().publicKey() }).problems).toContain(
       "hook recipient differs",
     ));
+  it.each([
+    ["message version", { version: 2 }, "not a CCTP V2 burn"],
+    ["burn version", { burn: { version: 0 } }, "not a CCTP V2 burn"],
+    ["sender", { sender: new Uint8Array(32).fill(1) }, "sender is not the source TokenMessenger"],
+    ["burn token", { burn: { burnToken: new Uint8Array(32).fill(2) } }, "burn token is not USDC"],
+    ["source domain", { sourceDomain: DOMAIN.baseSepolia }, "unexpected source domain"],
+    ["destination", { destinationDomain: 6 }, "destination is not Stellar"],
+    ["zero amount", { burn: { amount: 0n } }, "amount is zero"],
+    ["fee", { burn: { maxFee: 10n, feeExecuted: 11n } }, "fee out of range"],
+    ["hook data", { burn: { hookData: new Uint8Array(5) } }, "hook data unreadable"],
+  ])("rejects a bad %s", (_label, over, problem) => expect(problems(over)).toContain(problem));
+  it("caps the amount", () => expect(problems({}, { maxAmount: 1_000_000n })).toContain("amount over cap"));
+  it("accepts a Base Sepolia burn from Base's messenger and USDC", () => {
+    const base = SOURCES[DOMAIN.baseSepolia];
+    const over = { sourceDomain: DOMAIN.baseSepolia, sender: base.messenger, burn: { burnToken: base.usdc } };
+    expect(problems(over, { sourceDomain: DOMAIN.baseSepolia })).toEqual([]);
+    expect(problems(over)).toContain("unexpected source domain");
+  });
+  it("refuses a truncated message", () =>
+    expect(() => checkAttestedMessage(msg().slice(0, 200), { recipient: user })).toThrow());
+  it("claims each message once", () => {
+    const store = new Set<string>();
+    const g = new ReplayGuard(store);
+    const { key } = checkAttestedMessage(msg(), { recipient: user });
+    expect(g.claim(key)).toBe(true);
+    expect(g.claim(key)).toBe(false);
+    expect(new ReplayGuard(store).claim(key)).toBe(false);
+    expect(g.claim(checkAttestedMessage(msg({ nonce: new Uint8Array(32).fill(8) }), { recipient: user }).key)).toBe(
+      true,
+    );
+  });
   it("builds the forwarder call with two byte arguments", () => {
     const op = mintAndForwardOp(msg(), "ab".repeat(65));
     const j = JSON.parse(JSON.stringify(op)).body.invoke_host_function.host_function.invoke_contract;
