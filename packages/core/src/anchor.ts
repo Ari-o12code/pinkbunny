@@ -12,8 +12,9 @@ export interface AnchorToml {
   currencies: string[];
 }
 
-export async function readAnchorToml(domain: string): Promise<AnchorToml> {
-  const t = await StellarToml.Resolver.resolve(domain);
+// allowHttp is for a local anchor in tests only.
+export async function readAnchorToml(domain: string, opts: { allowHttp?: boolean } = {}): Promise<AnchorToml> {
+  const t = await StellarToml.Resolver.resolve(domain, { allowHttp: opts.allowHttp });
   return {
     webAuth: t.WEB_AUTH_ENDPOINT,
     signingKey: t.SIGNING_KEY,

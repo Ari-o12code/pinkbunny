@@ -1,0 +1,54 @@
+// Anchor state. In memory for tests and local runs; Postgres when hosted.
+export type Status = "incomplete" | "pending_user_transfer_start" | "pending_anchor" | "completed" | "error";
+
+export interface Withdrawal {
+  id: string;
+  account: string; // Stellar account that signed in
+  status: Status;
+  amountIn?: string; // USDC, 7 decimals as a string
+  currency?: string;
+  payoutAccount?: string; // normalized, never logged
+  memo: string;
+  interactiveTokenHash: string;
+  interactiveExpires: number;
+  startedAt: string;
+  completedAt?: string;
+  stellarTxId?: string;
+  externalTxId?: string;
+}
+
+export interface Store {
+  /** False if this challenge was already exchanged for a token. */
+  useChallenge(hash: string, expires: number): Promise<boolean>;
+  put(w: Withdrawal): Promise<void>;
+  get(id: string): Promise<Withdrawal | undefined>;
+  byAccount(account: string): Promise<Withdrawal[]>;
+  byMemo(memo: string): Promise<Withdrawal | undefined>;
+}
+
+export class MemoryStore implements Store {
+  private challenges = new Map<string, number>();
+  private rows = new Map<string, Withdrawal>();
+
+  async useChallenge(hash: string, expires: number) {
+    const now = Date.now();
+    for (const [k, exp] of this.challenges) if (exp < now) this.challenges.delete(k);
+    if (this.challenges.has(hash)) return false;
+    this.challenges.set(hash, expires);
+    return true;
+  }
+  async put(w: Withdrawal) {
+    this.rows.set(w.id, { ...w });
+  }
+  async get(id: string) {
+    const w = this.rows.get(id);
+    return w && { ...w };
+  }
+  async byAccount(account: string) {
+    return [...this.rows.values()].filter((w) => w.account === account).map((w) => ({ ...w }));
+  }
+  async byMemo(memo: string) {
+    const w = [...this.rows.values()].find((r) => r.memo === memo);
+    return w && { ...w };
+  }
+}

@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { accountError, amountError, feeFor, normalizeAccount, parseUsdc } from "../src/validate";
+
+describe("amounts", () => {
+  it("parses plain decimals into base units", () => {
+    expect(parseUsdc("25")).toBe(25_000_000n);
+    expect(parseUsdc("0.000001")).toBe(1n);
+    expect(parseUsdc(" 12.5 ")).toBe(12_500_000n);
+  });
+  it.each(["", ".", "1.2.3", "1e3", "-5", "0x10", "1.0000001", "1,000", "Infinity", "9".repeat(13)])(
+    "refuses %j",
+    (s) => expect(parseUsdc(s)).toBeNull(),
+  );
+  it("enforces the range", () => {
+    expect(amountError("0.99")).toMatch(/minimum/);
+    expect(amountError("5000.000001")).toMatch(/maximum/);
+    expect(amountError("5000")).toBeNull();
+  });
+  it("rounds the fee up like the contract", () => {
+    expect(feeFor(25_000_000n, 50)).toBe(125_000n);
+    expect(feeFor(1n, 50)).toBe(1n);
+    expect(feeFor(1_000n, 0)).toBe(0n);
+  });
+});
+
+describe("payout accounts", () => {
+  it("accepts each route's format", () => {
+    expect(accountError("NGN", "0123 456 789")).toBeNull();
+    expect(accountError("GHS", "024-123-4567")).toBeNull();
+    expect(accountError("TRY", "tr12 0006 1005 1978 6457 8413 26")).toBeNull();
+    expect(accountError("USD", "12345678")).toBeNull();
+  });
+  it.each([
+    ["NGN", "012345678"],
+    ["NGN", "01234567890"],
+    ["GHS", "12345"],
+    ["TRY", "DE89370400440532013000"],
+    ["USD", "<script>"],
+    ["XXX", "123456"],
+  ])("refuses %s %j", (c, s) => expect(accountError(c, s)).not.toBeNull());
+  it("normalizes spaces, dashes and case", () => expect(normalizeAccount(" tr-12 34 ")).toBe("TR1234"));
+});
