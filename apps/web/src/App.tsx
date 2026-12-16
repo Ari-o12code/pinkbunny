@@ -43,7 +43,9 @@ export default function App() {
   const q = useMemo(() => {
     const units = parseUsdc(amount) ?? 0n;
     const fee = feeFor(units, FEE_BPS);
-    return { units, fee, receive: (Number(units - fee) / 1e6) * route.testRate };
+    const full = (Number(units - fee) / 1e6) * route.testRate;
+    const capped = route.testCap !== undefined && full > route.testCap;
+    return { units, fee, capped, receive: capped ? route.testCap! : full };
   }, [amount, route]);
   const amountErr = amountError(amount);
   const accountErr = accountError(route.currency, account);
@@ -174,7 +176,7 @@ export default function App() {
                 </div>
                 {account && accountErr && <small className="err">{accountErr}</small>}
               </label>
-              <Quote fee={formatUsdc(q.fee)} receive={q.receive} currency={route.currency} />
+              <Quote fee={formatUsdc(q.fee)} receive={q.receive} currency={route.currency} capped={q.capped} />
               <button disabled={!valid}>Continue</button>
             </form>
           )}
@@ -237,7 +239,17 @@ export default function App() {
   );
 }
 
-function Quote({ fee, receive, currency }: { fee: string; receive: number; currency: string }) {
+function Quote({
+  fee,
+  receive,
+  currency,
+  capped,
+}: {
+  fee: string;
+  receive: number;
+  currency: string;
+  capped: boolean;
+}) {
   return (
     <div className="quote">
       <span>Fee {fee} USDC</span>
@@ -246,7 +258,7 @@ function Quote({ fee, receive, currency }: { fee: string; receive: number; curre
         <b>
           {fmt(receive)} {currency}
         </b>{" "}
-        <small>(placeholder rate)</small>
+        <small>{capped ? "(test payouts are capped)" : "(placeholder rate)"}</small>
       </span>
     </div>
   );

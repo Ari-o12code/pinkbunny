@@ -37,7 +37,8 @@ export async function processPayment(
     return "mismatch";
   }
   const paying = { ...w, status: "pending_anchor" as const, stellarTxId: p.txHash };
-  await store.put(paying);
+  // Concurrent syncs can see the same payment; only the first claim pays.
+  if (!(await store.claim(paying, "pending_user_transfer_start"))) return "ignored";
   let ref: string;
   try {
     ref = await rail.pay(paying);

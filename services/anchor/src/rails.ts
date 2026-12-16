@@ -1,6 +1,6 @@
 // Payout rails. Paystack test mode sends NGN to a Nigerian bank; every other payout is simulated.
 import { randomBytes } from "node:crypto";
-import { TEST_RATES } from "@cashout/core/src/testRates";
+import { TEST_PAYOUT_CAP, TEST_RATES } from "@cashout/core/src/testRates";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface Bank {
@@ -15,6 +15,8 @@ export interface Rail {
   sandbox(currency: string): boolean;
   /** Sends the payout and returns the provider's reference. */
   pay(w: Withdrawal): Promise<string>;
+  /** True when the provider balance for this currency is too low to take new payouts. */
+  low?(currency: string): Promise<boolean>;
 }
 
 export const FEE_BPS = 50;
@@ -27,6 +29,13 @@ export function amountOutMinor(amountIn: string, currency: string): number {
   const a = Number(amountIn);
   const fee = Math.ceil(a * FEE_BPS) / 10_000;
   return Math.round((a - fee) * TEST_RATES[currency] * 100);
+}
+
+/** What the payout sends in minor units, after the test cap. */
+export function payoutMinor(amountIn: string, currency: string): number {
+  const cap = TEST_PAYOUT_CAP[currency];
+  const out = amountOutMinor(amountIn, currency);
+  return cap === undefined ? out : Math.min(out, cap * 100);
 }
 
 export const simulatedRail: Rail = {
@@ -52,15 +61,27 @@ export async function approvesTransfers(store: Store, payload: unknown): Promise
     const id = typeof ref === "string" ? REFERENCE.exec(ref)?.[1] : undefined;
     const w = id && (await store.get(id));
     if (!w || w.status !== "pending_anchor" || w.currency !== "NGN" || !w.amountIn) return false;
-    if (Number(amount) !== amountOutMinor(w.amountIn, "NGN")) return false;
+    if (Number(amount) !== payoutMinor(w.amountIn, "NGN")) return false;
   }
   return true;
 }
 
-export function paystackRail(secret: string, get: typeof fetch = fetch, fallback: Rail = simulatedRail): Rail {
+// Below this many capped payouts' worth, the form stops taking new NGN cash-outs.
+const LOW_BALANCE_PAYOUTS = 20;
+const LOW_HOLD_MS = 10 * 60_000;
+const BALANCE_TTL_MS = 60_000;
+
+export function paystackRail(
+  secret: string,
+  get: typeof fetch = fetch,
+  fallback: Rail = simulatedRail,
+  now: () => number = Date.now,
+): Rail {
   // Test mode only: a legacy secret key or a restricted key.
   if (!/^(sk|rk)_test_/.test(secret)) throw new Error("PAYSTACK_SECRET_KEY must be a test key");
   let banks: Promise<Bank[]> | undefined;
+  let lowUntil = 0;
+  let balance: { at: number; kobo: Promise<number> } | undefined;
 
   const call = async <T>(path: string, body?: unknown): Promise<T> => {
     const r = await get(`${PAYSTACK}${path}`, {
@@ -74,7 +95,22 @@ export function paystackRail(secret: string, get: typeof fetch = fetch, fallback
     return j.data;
   };
 
+  // A key without balance access reads as unknown, never as low.
+  const ngnBalance = () => {
+    if (!balance || now() - balance.at > BALANCE_TTL_MS)
+      balance = {
+        at: now(),
+        kobo: call<{ currency: string; balance: number }[]>("/balance")
+          .then((list) => list.find((b) => b.currency === "NGN")?.balance ?? Infinity)
+          .catch(() => Infinity),
+      };
+    return balance.kobo;
+  };
+
   return {
+    low: async (currency) =>
+      currency === "NGN" &&
+      (now() < lowUntil || (await ngnBalance()) < LOW_BALANCE_PAYOUTS * (TEST_PAYOUT_CAP.NGN ?? 0) * 100),
     banks: (currency) => {
       if (currency !== "NGN") return fallback.banks(currency);
       banks ??= call<{ name: string; code: string; active?: boolean }[]>("/bank?country=nigeria&currency=NGN")
@@ -99,10 +135,13 @@ export function paystackRail(secret: string, get: typeof fetch = fetch, fallback
       });
       const t = await call<{ reference: string; status: string }>("/transfer", {
         source: "balance",
-        amount: amountOutMinor(w.amountIn, "NGN"),
+        amount: payoutMinor(w.amountIn, "NGN"),
         recipient: recipient_code,
         reference: reference(w),
         reason: "PinkBunny cash-out",
+      }).catch((e: unknown) => {
+        if (/balance/i.test((e as Error).message)) lowUntil = now() + LOW_HOLD_MS;
+        throw e;
       });
       if (t.status === "otp")
         throw new Error("paystack transfer needs OTP; turn off transfer OTP for the test integration");

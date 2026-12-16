@@ -1,4 +1,4 @@
-import { TEST_RATES } from "@cashout/core/src/testRates";
+import { TEST_PAYOUT_CAP, TEST_RATES } from "@cashout/core/src/testRates";
 import { ANCHOR_DOMAIN } from "./services/config";
 
 // Rates are demo placeholders, not market rates. anchor is the SEP-24 home domain, if the route uses one.
@@ -10,10 +10,16 @@ export type Route = {
   via: string;
   anchor?: string;
   testRate: number;
+  /** Most a test payout sends, in the payout currency. */
+  testCap?: number;
 };
 
 const OWN = "PinkBunny test anchor (SEP-24)";
-const route = (r: Omit<Route, "testRate">): Route => ({ ...r, testRate: TEST_RATES[r.currency] });
+const route = (r: Omit<Route, "testRate" | "testCap">): Route => ({
+  ...r,
+  testRate: TEST_RATES[r.currency],
+  testCap: TEST_PAYOUT_CAP[r.currency],
+});
 
 export const ROUTES: Route[] = [
   route({ id: "ngn-bank", label: "Nigerian bank", currency: "NGN", rail: "Bank", via: OWN, anchor: ANCHOR_DOMAIN }),

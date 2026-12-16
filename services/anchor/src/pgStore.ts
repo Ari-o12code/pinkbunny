@@ -1,6 +1,6 @@
 // Postgres store for the hosted anchor. Tables live in the pinkbunny schema, which the Supabase API does not expose.
 import type { Sql } from "postgres";
-import type { Store, Withdrawal } from "./store.js";
+import type { Status, Store, Withdrawal } from "./store.js";
 
 export class PgStore implements Store {
   private readonly sql: Sql;
@@ -23,6 +23,14 @@ export class PgStore implements Store {
     await this.sql`
       insert into pinkbunny.withdrawals (id, account, memo, data) values (${w.id}, ${w.account}, ${w.memo}, ${data})
       on conflict (id) do update set data = excluded.data, updated_at = now()`;
+  }
+
+  async claim(w: Withdrawal, from: Status) {
+    const data = this.sql.json(w as unknown as Parameters<Sql["json"]>[0]);
+    const rows = await this.sql`
+      update pinkbunny.withdrawals set data = ${data}, updated_at = now()
+      where id = ${w.id} and data->>'status' = ${from} returning id`;
+    return rows.length === 1;
   }
 
   async get(id: string) {

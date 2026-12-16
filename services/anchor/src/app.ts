@@ -7,7 +7,15 @@ import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/p
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
 import { TEST_RATES } from "@cashout/core/src/testRates";
-import { approvesTransfers, FEE_BPS, PAYSTACK_TEST_ACCOUNT, simulatedRail, type Bank, type Rail } from "./rails.js";
+import {
+  approvesTransfers,
+  FEE_BPS,
+  PAYSTACK_TEST_ACCOUNT,
+  payoutMinor,
+  simulatedRail,
+  type Bank,
+  type Rail,
+} from "./rails.js";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface AnchorConfig {
@@ -229,7 +237,6 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   });
 
   const view = (w: Withdrawal) => {
-    const rate = w.currency ? TEST_RATES[w.currency] : undefined;
     const a = w.amountIn ? Number(w.amountIn) : undefined;
     const fee = a !== undefined ? Math.ceil(a * FEE_BPS) / 10_000 : undefined;
     return {
@@ -239,7 +246,10 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
       amount_in: w.amountIn,
       amount_in_asset: `stellar:USDC:${STELLAR.usdcIssuer}`,
       amount_fee: fee?.toFixed(7),
-      amount_out: a !== undefined && fee !== undefined && rate ? ((a - fee) * rate).toFixed(2) : undefined,
+      amount_out:
+        w.amountIn && w.currency && TEST_RATES[w.currency]
+          ? (payoutMinor(w.amountIn, w.currency) / 100).toFixed(2)
+          : undefined,
       amount_out_asset: w.currency ? `iso4217:${w.currency}` : undefined,
       started_at: w.startedAt,
       completed_at: w.completedAt,
@@ -297,6 +307,8 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
 
   // A provider outage leaves the form usable; the payout then fails visibly instead.
   const ngnBanks = () => rail.banks("NGN").catch(() => []);
+  const ngnLow = () => rail.low?.("NGN").catch(() => false) ?? Promise.resolve(false);
+  const LOW_NOTE = "Naira test payouts are paused because the shared test balance is low. Pick GHS or TRY for now.";
 
   const form = (w: Withdrawal, token: string, banks: Bank[], err = "", values: Record<string, string> = {}) => {
     const opts = CURRENCIES.map(
@@ -315,7 +327,7 @@ ${
         )
         .join("")}</select></label>${
         rail.sandbox("NGN")
-          ? `<br><small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}.</small>`
+          ? `<br><small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at 10 NGN.</small>`
           : ""
       }<br><br>`
     : ""
@@ -327,7 +339,8 @@ ${
   app.get("/sep24/webapp/:id", async (c) => {
     const v = await interactive(c);
     if (!v) return page(c, "Link expired", "<p>Start the withdrawal again from your wallet.</p>", 403);
-    return page(c, "Withdraw USDC", form(v.w, v.token, await ngnBanks()));
+    const [banks, low] = await Promise.all([ngnBanks(), ngnLow()]);
+    return page(c, "Withdraw USDC", form(v.w, v.token, banks, low ? LOW_NOTE : ""));
   });
 
   app.post("/sep24/webapp/:id", async (c) => {
@@ -348,6 +361,7 @@ ${
     else err = accountError(values.currency, values.payout_account) ?? "";
     if (!err && values.currency === "NGN" && banks.length && !banks.some((x) => x.code === values.bank_code))
       err = "Pick your bank";
+    if (!err && values.currency === "NGN" && (await ngnLow())) err = LOW_NOTE;
     if (err) return page(c, "Withdraw USDC", form(v.w, v.token, banks, err, values), 400);
     await deps.store.put({
       ...v.w,

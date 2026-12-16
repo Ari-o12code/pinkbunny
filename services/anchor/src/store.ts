@@ -22,6 +22,8 @@ export interface Store {
   /** False if this challenge was already exchanged for a token. */
   useChallenge(hash: string, expires: number): Promise<boolean>;
   put(w: Withdrawal): Promise<void>;
+  /** Writes w only if the stored row still has status from, so a payment is paid out once. */
+  claim(w: Withdrawal, from: Status): Promise<boolean>;
   get(id: string): Promise<Withdrawal | undefined>;
   byAccount(account: string): Promise<Withdrawal[]>;
   byMemo(memo: string): Promise<Withdrawal | undefined>;
@@ -44,6 +46,11 @@ export class MemoryStore implements Store {
   }
   async put(w: Withdrawal) {
     this.rows.set(w.id, { ...w });
+  }
+  async claim(w: Withdrawal, from: Status) {
+    if (this.rows.get(w.id)?.status !== from) return false;
+    this.rows.set(w.id, { ...w });
+    return true;
   }
   async get(id: string) {
     const w = this.rows.get(id);

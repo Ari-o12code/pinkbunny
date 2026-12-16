@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { amountOutMinor, approvesTransfers, paystackRail, railFromEnv, simulatedRail } from "../src/rails.js";
+import {
+  amountOutMinor,
+  approvesTransfers,
+  payoutMinor,
+  paystackRail,
+  railFromEnv,
+  simulatedRail,
+} from "../src/rails.js";
 import { MemoryStore } from "../src/store.js";
 import type { Withdrawal } from "../src/store.js";
 
@@ -87,7 +94,7 @@ describe("payout rails", () => {
     });
     expect(calls[1].body).toMatchObject({
       source: "balance",
-      amount: amountOutMinor("25", "NGN"),
+      amount: 1000,
       recipient: "RCP_1",
       reference: "pinkbunny-abc-123",
     });
@@ -115,7 +122,7 @@ describe("payout rails", () => {
 
 describe("Paystack transfer approval", () => {
   const id = "5f0c6a52-6a1e-4f3b-9c1d-2b7e8a9f0c11";
-  const amount = amountOutMinor("25", "NGN");
+  const amount = payoutMinor("25", "NGN");
   const store = async (over: Partial<Withdrawal> = {}) => {
     const s = new MemoryStore();
     await s.put(withdrawal({ id, ...over }));
@@ -144,5 +151,35 @@ describe("Paystack transfer approval", () => {
     expect(await approvesTransfers(await store({ currency: "GHS" }), { reference: `pinkbunny-${id}`, amount })).toBe(
       false,
     );
+  });
+});
+
+describe("test payout cap and balance", () => {
+  it("caps naira payouts at 10 NGN and leaves others alone", () => {
+    expect(payoutMinor("25", "NGN")).toBe(1000);
+    expect(payoutMinor("0.005", "NGN")).toBe(amountOutMinor("0.005", "NGN"));
+    expect(payoutMinor("25", "GHS")).toBe(amountOutMinor("25", "GHS"));
+  });
+
+  it("reads a low balance as low and a missing permission as unknown", async () => {
+    const low = fakePaystack({ "/balance": { status: true, data: [{ currency: "NGN", balance: 15_000 }] } });
+    expect(await paystackRail("rk_test_x", low.get).low!("NGN")).toBe(true);
+    const ok = fakePaystack({ "/balance": { status: true, data: [{ currency: "NGN", balance: 11_000_000 }] } });
+    expect(await paystackRail("rk_test_x", ok.get).low!("NGN")).toBe(false);
+    expect(await paystackRail("rk_test_x", fakePaystack({}).get).low!("NGN")).toBe(false);
+    expect(await paystackRail("rk_test_x", low.get).low!("GHS")).toBe(false);
+  });
+
+  it("pauses naira after Paystack reports a short balance", async () => {
+    let t = 0;
+    const { get } = fakePaystack({
+      "/transferrecipient": { status: true, data: { recipient_code: "RCP_1" } },
+      "/transfer": { status: false, message: "Your balance is not enough to fulfil this request" },
+    });
+    const rail = paystackRail("rk_test_x", get, simulatedRail, () => t);
+    await expect(rail.pay(withdrawal())).rejects.toThrow(/balance/);
+    expect(await rail.low!("NGN")).toBe(true);
+    t += 11 * 60_000;
+    expect(await rail.low!("NGN")).toBe(false);
   });
 });

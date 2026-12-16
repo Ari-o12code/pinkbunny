@@ -6,7 +6,7 @@ import { signJwt, verifyJwt } from "../src/jwt.js";
 import { processPayment } from "../src/payout.js";
 import { toIncoming } from "../src/watch.js";
 import { MemoryStore } from "../src/store.js";
-import { amountOutMinor, type Rail } from "../src/rails.js";
+import { payoutMinor, type Rail } from "../src/rails.js";
 
 const BASE = "https://anchor.test";
 const HOME = "anchor.test";
@@ -370,9 +370,65 @@ describe("Paystack transfer approval route", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-    const amount = amountOutMinor("10", "NGN");
+    const amount = payoutMinor("10", "NGN");
     expect((await approve({ reference: `pinkbunny-${id}`, amount })).status).toBe(200);
     expect((await approve({ reference: `pinkbunny-${id}`, amount: amount * 2 })).status).toBe(400);
     expect((await app.request("/paystack/approve", { method: "POST", body: "nope" })).status).toBe(400);
+  });
+});
+
+describe("low naira balance", () => {
+  it("tells the user and refuses new naira payouts", async () => {
+    const rail: Rail = {
+      banks: async () => [{ name: "Test Bank", code: "044" }],
+      sandbox: (cur) => cur === "NGN",
+      pay: async () => "ref",
+      low: async (cur) => cur === "NGN",
+    };
+    const { app } = setup({}, rail);
+    const token = await login(app, Keypair.random());
+    const { url } = (await (await start(app, token)).json()) as { url: string };
+    const path = url.replace(BASE, "");
+    expect(await (await app.request(path)).text()).toContain("test balance is low");
+    const body = new URLSearchParams({ amount: "2", currency: "NGN", payout_account: "1000000001", bank_code: "044" });
+    const res = await app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("one payout per deposit", () => {
+  it("pays once when two syncs see the same payment", async () => {
+    const store = new MemoryStore();
+    const user = Keypair.random().publicKey();
+    await store.put({
+      id: "w1",
+      account: user,
+      status: "pending_user_transfer_start",
+      amountIn: "5",
+      currency: "GHS",
+      memo: "memo-1",
+      interactiveTokenHash: "",
+      interactiveExpires: 0,
+      startedAt: new Date(0).toISOString(),
+    });
+    let paid = 0;
+    const rail: Rail = { banks: async () => [], sandbox: () => false, pay: async () => `ref-${++paid}` };
+    const pay = {
+      txHash: "cd",
+      from: user,
+      to: dist,
+      assetCode: "USDC",
+      assetIssuer: STELLAR.usdcIssuer,
+      amount: "5",
+      memo: "memo-1",
+      memoType: "text",
+    };
+    const results = await Promise.all([processPayment(store, dist, pay, rail), processPayment(store, dist, pay, rail)]);
+    expect(results.sort()).toEqual(["completed", "ignored"]);
+    expect(paid).toBe(1);
   });
 });
