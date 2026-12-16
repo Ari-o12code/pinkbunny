@@ -1,6 +1,7 @@
 {
   "name": "pinkbunny",
   "private": true,
+  "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "test": "pnpm -r test",

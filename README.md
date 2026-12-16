@@ -96,3 +96,9 @@ To run the route end to end on testnet, start the `e2e` workflow with `route` se
 
 See [SECURITY.md](SECURITY.md) for the checks that run on every push and [docs/threat-model.md](docs/threat-model.md)
 for what each control protects.
+
+## License
+
+PinkBunny is source-available under the [Business Source License 1.1](LICENSE). You can read, copy, modify and run it
+for any non-production use, including testing and review. Production use needs a separate license from the author. On
+2030-12-29 the code converts to the Apache License 2.0.
