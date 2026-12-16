@@ -3,15 +3,18 @@ import { APP_NAME, TAGLINE } from "./brand";
 import { BunnyMark } from "./BunnyMark";
 import { FEE_BPS, ROUTES } from "./routes";
 import { Illustration } from "./Illustration";
-import { CHAINS } from "./chains";
+import { CHAINS, type SourceChain } from "./chains";
 
 type Step = "form" | "review" | "track";
-const stagesFor = (chain: string) => [
-  `USDC leaves your ${chain} wallet`,
-  "Circle confirms the transfer",
-  "USDC arrives on Stellar",
-  "Payout sent to your account",
-];
+const stagesFor = (c: SourceChain) =>
+  c.kind === "native"
+    ? ["USDC leaves your Stellar wallet", "Payout partner receives it", "Payout sent to your account"]
+    : [
+        `USDC leaves your ${c.label} wallet`,
+        "Circle confirms the transfer",
+        "USDC arrives on Stellar",
+        "Payout sent to your account",
+      ];
 
 export default function App() {
   const [chainId, setChainId] = useState(CHAINS[0].id);
@@ -22,7 +25,7 @@ export default function App() {
   const [stage, setStage] = useState(0);
   const route = ROUTES.find((r) => r.id === routeId)!;
   const chain = CHAINS.find((c) => c.id === chainId)!;
-  const stages = stagesFor(chain.label);
+  const stages = stagesFor(chain);
 
   const q = useMemo(() => {
     const a = Number(amount) || 0;
@@ -50,7 +53,8 @@ export default function App() {
         <section className="hero">
           <h1>{TAGLINE}</h1>
           <p>
-            No Stellar wallet to set up. Send from Solana, Base or Ethereum, pick where the money lands, confirm once.
+            Send from Solana, Base, Ethereum or Stellar, pick where the money lands, confirm once. No Stellar wallet
+            needed.
           </p>
           <Illustration />
         </section>
@@ -89,6 +93,7 @@ export default function App() {
                   />
                   <span>USDC on {chain.label}</span>
                 </div>
+                {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
               </label>
               <fieldset>
                 <legend>Where should it land?</legend>
