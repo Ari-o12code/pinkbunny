@@ -391,6 +391,7 @@ button:focus-visible {
   text-align: center;
 }
 body.standalone {
+  min-height: 100vh;
   background: var(--pink-100);
 }
 body.standalone .widget {
