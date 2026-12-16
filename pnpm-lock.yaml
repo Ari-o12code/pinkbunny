@@ -20,6 +20,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@cashout/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -45,6 +48,9 @@ importers:
       vite:
         specifier: ^8.4.3
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
 
   packages/core:
     dependencies:
@@ -61,6 +67,34 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
+
+  services/anchor:
+    dependencies:
+      '@cashout/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@hono/node-server':
+        specifier: ^2.1.13
+        version: 2.1.13(hono@5.0.3)
+      '@stellar/stellar-sdk':
+        specifier: ^17.5.0
+        version: 17.5.0
+      hono:
+        specifier: ^5.0.3
+        version: 5.0.3
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -263,6 +297,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@hono/node-server@2.1.13':
+    resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      hono: ^4 || ^5.0.0-0
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -987,6 +1027,10 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+    engines: {node: '>=22.12.0'}
+
   https-proxy-agent@5.0.1:
     resolution: {integrity: sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==}
     engines: {node: '>= 6'}
@@ -1499,6 +1543,10 @@ snapshots:
   '@exodus/bytes@1.16.0(@noble/hashes@2.5.0)':
     optionalDependencies:
       '@noble/hashes': 2.5.0
+
+  '@hono/node-server@2.1.13(hono@5.0.3)':
+    dependencies:
+      hono: 5.0.3
 
   '@jridgewell/resolve-uri@3.1.3': {}
 
@@ -2058,6 +2106,8 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  hono@5.0.3: {}
 
   https-proxy-agent@5.0.1:
     dependencies:

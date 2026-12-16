@@ -1,0 +1,242 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Keypair, Networks, TransactionBuilder, WebAuth } from "@stellar/stellar-sdk";
+import { STELLAR } from "@cashout/core/src/constants";
+import { createApp, type Signer } from "../src/app.js";
+import { signJwt, verifyJwt } from "../src/jwt.js";
+import { processPayment } from "../src/payout.js";
+import { MemoryStore } from "../src/store.js";
+
+const BASE = "https://anchor.test";
+const HOME = "anchor.test";
+const SECRET = "s".repeat(40);
+const serverKey = Keypair.random();
+const dist = Keypair.random().publicKey();
+
+function setup(accounts: Record<string, { signers: Signer[]; medThreshold: number }> = {}) {
+  const store = new MemoryStore();
+  const app = createApp(
+    { homeDomain: HOME, baseUrl: BASE, signingKey: serverKey, jwtSecret: SECRET, distributionAccount: dist },
+    { store, loadAccount: async (id) => accounts[id] ?? null },
+  );
+  return { app, store };
+}
+
+const sign = (xdr: string, ...keys: Keypair[]) => {
+  const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+  keys.forEach((k) => tx.sign(k));
+  return tx.toXDR();
+};
+
+async function challenge(app: ReturnType<typeof setup>["app"], account: string) {
+  const r = await app.request(`/auth?account=${account}&home_domain=${HOME}`);
+  expect(r.status).toBe(200);
+  return ((await r.json()) as { transaction: string }).transaction;
+}
+
+const exchange = (app: ReturnType<typeof setup>["app"], transaction: string) =>
+  app.request("/auth", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ transaction }),
+  });
+
+async function login(app: ReturnType<typeof setup>["app"], user: Keypair) {
+  const r = await exchange(app, sign(await challenge(app, user.publicKey()), user));
+  expect(r.status).toBe(200);
+  return ((await r.json()) as { token: string }).token;
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("stellar.toml", () => {
+  it("publishes the signing key, endpoints and testnet USDC", async () => {
+    const t = await (await setup().app.request("/.well-known/stellar.toml")).text();
+    expect(t).toContain(`SIGNING_KEY="${serverKey.publicKey()}"`);
+    expect(t).toContain(`WEB_AUTH_ENDPOINT="${BASE}/auth"`);
+    expect(t).toContain(`TRANSFER_SERVER_SEP0024="${BASE}/sep24"`);
+    expect(t).toContain(`issuer="${STELLAR.usdcIssuer}"`);
+  });
+});
+
+describe("SEP-10", () => {
+  it("issues a token for a signed challenge, once", async () => {
+    const { app } = setup();
+    const user = Keypair.random();
+    const signed = sign(await challenge(app, user.publicKey()), user);
+    const r = await exchange(app, signed);
+    const { token } = (await r.json()) as { token: string };
+    expect(verifyJwt(token, SECRET, `${BASE}/auth`)?.sub).toBe(user.publicKey());
+    expect((await exchange(app, signed)).status).toBe(400);
+  });
+
+  it("refuses a challenge signed by someone else", async () => {
+    const { app } = setup();
+    const user = Keypair.random();
+    expect((await exchange(app, sign(await challenge(app, user.publicKey()), Keypair.random()))).status).toBe(400);
+    expect((await exchange(app, await challenge(app, user.publicKey()))).status).toBe(400);
+  });
+
+  it("refuses a challenge we did not issue", async () => {
+    const { app } = setup();
+    const user = Keypair.random();
+    const forged = WebAuth.buildChallengeTx(Keypair.random(), user.publicKey(), HOME, 300, Networks.TESTNET, HOME);
+    expect((await exchange(app, sign(forged, user))).status).toBe(400);
+  });
+
+  it("refuses an expired challenge", async () => {
+    const { app } = setup();
+    const user = Keypair.random();
+    const signed = sign(await challenge(app, user.publicKey()), user);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 301_000);
+    expect((await exchange(app, signed)).status).toBe(400);
+  });
+
+  it("uses an existing account's signers, not its master key", async () => {
+    const user = Keypair.random();
+    const cosigner = Keypair.random();
+    const { app } = setup({
+      [user.publicKey()]: {
+        signers: [
+          { key: user.publicKey(), weight: 0 },
+          { key: cosigner.publicKey(), weight: 1 },
+        ],
+        medThreshold: 1,
+      },
+    });
+    expect((await exchange(app, sign(await challenge(app, user.publicKey()), user))).status).toBe(400);
+    expect((await exchange(app, sign(await challenge(app, user.publicKey()), cosigner))).status).toBe(200);
+  });
+
+  it("validates the request and rate-limits it", async () => {
+    const { app } = setup();
+    expect((await app.request("/auth?account=GBAD")).status).toBe(400);
+    const g = Keypair.random().publicKey();
+    expect((await app.request(`/auth?account=${g}&home_domain=evil.test`)).status).toBe(400);
+    const codes = [];
+    for (let i = 0; i < 22; i++) codes.push((await app.request(`/auth?account=${g}`)).status);
+    expect(codes).toContain(429);
+  });
+
+  it("refuses a short JWT secret", () =>
+    expect(() =>
+      createApp(
+        { homeDomain: HOME, baseUrl: BASE, signingKey: serverKey, jwtSecret: "short", distributionAccount: dist },
+        { store: new MemoryStore(), loadAccount: async () => null },
+      ),
+    ).toThrow());
+});
+
+describe("SEP-24 withdraw", () => {
+  const auth = (token: string) => ({ authorization: `Bearer ${token}`, "content-type": "application/json" });
+  const start = (app: ReturnType<typeof setup>["app"], token: string, body: object = { asset_code: "USDC" }) =>
+    app.request("/sep24/transactions/withdraw/interactive", {
+      method: "POST",
+      headers: auth(token),
+      body: JSON.stringify(body),
+    });
+
+  it("needs a valid, unexpired token", async () => {
+    const { app } = setup();
+    const user = Keypair.random();
+    expect((await start(app, "nope")).status).toBe(403);
+    const t = Math.floor(Date.now() / 1000);
+    const old = signJwt({ iss: `${BASE}/auth`, sub: user.publicKey(), iat: t - 2000, exp: t - 1000, jti: "x" }, SECRET);
+    expect((await start(app, old)).status).toBe(403);
+    const other = signJwt(
+      { iss: `${BASE}/auth`, sub: user.publicKey(), iat: t, exp: t + 60, jti: "x" },
+      "o".repeat(40),
+    );
+    expect((await start(app, other)).status).toBe(403);
+  });
+
+  it("checks the asset, amount and account", async () => {
+    const { app } = setup();
+    const user = Keypair.random();
+    const token = await login(app, user);
+    expect((await start(app, token, { asset_code: "XLM" })).status).toBe(400);
+    expect((await start(app, token, { asset_code: "USDC", amount: "9000" })).status).toBe(400);
+    expect((await start(app, token, { asset_code: "USDC", amount: "1e3" })).status).toBe(400);
+    expect((await start(app, token, { asset_code: "USDC", account: Keypair.random().publicKey() })).status).toBe(400);
+  });
+
+  it("runs the interactive form once and keeps each user's withdrawals private", async () => {
+    const { app, store } = setup();
+    const user = Keypair.random();
+    const token = await login(app, user);
+    const { url, id } = (await (await start(app, token, { asset_code: "USDC", amount: "25" })).json()) as {
+      url: string;
+      id: string;
+    };
+    const path = url.replace(BASE, "");
+    const page = await app.request(path);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect((await app.request(path.replace(/token=.*/, "token=wrong"))).status).toBe(403);
+
+    const post = (fields: Record<string, string>) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(fields).toString(),
+      });
+    const bad = await post({ amount: "25", currency: "NGN", payout_account: "<script>alert(1)</script>" });
+    expect(bad.status).toBe(400);
+    const html = await bad.text();
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+
+    expect((await post({ amount: "25", currency: "NGN", payout_account: "0123 456 789" })).status).toBe(200);
+    expect((await post({ amount: "25", currency: "NGN", payout_account: "0123456789" })).status).toBe(403);
+
+    const view = await app.request(`/sep24/transaction?id=${id}`, { headers: auth(token) });
+    const { transaction } = (await view.json()) as { transaction: Record<string, string> };
+    expect(transaction.status).toBe("pending_user_transfer_start");
+    expect(transaction.withdraw_anchor_account).toBe(dist);
+    expect(transaction.amount_fee).toBe("0.1250000");
+    expect(JSON.stringify(transaction)).not.toContain("0123456789");
+
+    const stranger = await login(app, Keypair.random());
+    expect((await app.request(`/sep24/transaction?id=${id}`, { headers: auth(stranger) })).status).toBe(404);
+    const list = (await (await app.request("/sep24/transactions", { headers: auth(stranger) })).json()) as {
+      transactions: unknown[];
+    };
+    expect(list.transactions).toEqual([]);
+
+    const w = (await store.get(id))!;
+    const pay = { txHash: "ab", from: user.publicKey(), to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
+    expect(await processPayment(store, dist, { ...pay, amount: "25.0000000", memo: "other", memoType: "text" })).toBe(
+      "ignored",
+    );
+    expect(
+      await processPayment(store, dist, { ...pay, assetIssuer: dist, amount: "25", memo: w.memo, memoType: "text" }),
+    ).toBe("ignored");
+    expect(await processPayment(store, dist, { ...pay, amount: "25.0000000", memo: w.memo, memoType: "text" })).toBe(
+      "completed",
+    );
+    const done = (await store.get(id))!;
+    expect(done.status).toBe("completed");
+    expect(done.externalTxId).toMatch(/^SIMULATED-/);
+    expect(await processPayment(store, dist, { ...pay, amount: "25", memo: w.memo, memoType: "text" })).toBe("ignored");
+  });
+
+  it("marks a payment with the wrong amount or sender as an error", async () => {
+    const { app, store } = setup();
+    for (const wrong of [{ amount: "24.9" }, { from: Keypair.random().publicKey() }]) {
+      const user = Keypair.random();
+      const token = await login(app, user);
+      const { url, id } = (await (await start(app, token)).json()) as { url: string; id: string };
+      await app.request(url.replace(BASE, ""), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ amount: "25", currency: "GHS", payout_account: "0241234567" }).toString(),
+      });
+      const w = (await store.get(id))!;
+      const p = { txHash: "cd", from: user.publicKey(), to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
+      expect(await processPayment(store, dist, { ...p, amount: "25", memo: w.memo, memoType: "text", ...wrong })).toBe(
+        "mismatch",
+      );
+      expect((await store.get(id))!.status).toBe("error");
+    }
+  });
+});
