@@ -12,9 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with: { version: 10 }
+        with: { version: 12 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: 26, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       # Moderate advisories are reviewed in SECURITY.md.
       - run: pnpm audit --prod --audit-level high
@@ -22,9 +22,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-audit
-          key: cargo-audit-0.22
+          key: cargo-audit-0.23
       - if: steps.cargo-audit.outputs.cache-hit != 'true'
-        run: cargo install --locked cargo-audit --version ^0.22
+        run: cargo install --locked cargo-audit --version ^0.23
       - run: cargo audit
         working-directory: contracts/escrow
 

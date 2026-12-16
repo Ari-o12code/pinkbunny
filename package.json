@@ -12,5 +12,9 @@
   "devDependencies": {
     "oxlint": "^1.98.0",
     "prettier": "^3.10.3"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
   }
 }
