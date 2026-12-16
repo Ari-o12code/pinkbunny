@@ -3,9 +3,10 @@ import type { TxSigner } from "@cashout/core/src/anchor";
 import { usdcToUnits6 } from "@cashout/core/src/amount";
 import { DOMAIN } from "@cashout/core/src/constants";
 import type { Payout } from "./memo";
-import type { Withdrawal } from "./anchor";
+import type { P2pRun, Withdrawal } from "./anchor";
+import type { EscrowRequest, P2pStatus } from "@cashout/core/src/p2pClient";
 
-export type StageId = "connect" | "account" | "details" | "send" | "bridge" | "pay" | "payout";
+export type StageId = "connect" | "account" | "details" | "send" | "bridge" | "pay" | "lock" | "payout" | "confirm";
 export type Status = Record<string, string | undefined>;
 
 export interface BridgeWallet {
@@ -28,6 +29,17 @@ export interface FlowDeps {
   requestMint(q: { source_domain: number; tx_hash: string; recipient: string }): Promise<unknown>;
   payAnchor(s: TxSigner, p: Payout): Promise<string>;
   payFromWallet(s: TxSigner, p: Payout): Promise<string>;
+  startP2p(q: {
+    domain: string;
+    signer: TxSigner;
+    amount: string;
+    account: string;
+    bankCode?: string;
+  }): Promise<P2pRun>;
+  escrow(s: TxSigner, policy: { contract: string; lps: string[] }, req: EscrowRequest): Promise<string>;
+  /** Makes sure the user's own Stellar wallet holds the USDC, swapping XLM if it falls short. */
+  holdUsdc(s: TxSigner, amount: string): Promise<void>;
+  now(): number;
   sleep(ms: number): Promise<void>;
 }
 
@@ -46,6 +58,8 @@ export interface Progress {
   stage(id: StageId): void;
   note(text: string): void;
   detailsUrl(url: string): void;
+  /** Resolves when the user says the money arrived. Only the P2P route asks. */
+  confirmArrival?(): Promise<void>;
 }
 
 export const SOURCE_DOMAIN: Record<string, number> = {
@@ -54,10 +68,12 @@ export const SOURCE_DOMAIN: Record<string, number> = {
   ethereum: DOMAIN.ethereumSepolia,
 };
 
-export const stagesFor = (kind: "bridge" | "native"): StageId[] =>
-  kind === "native"
-    ? ["connect", "details", "pay", "payout"]
-    : ["connect", "account", "details", "send", "bridge", "pay", "payout"];
+export const stagesFor = (kind: "bridge" | "native", p2p = false): StageId[] => {
+  const pay: StageId[] = p2p ? ["lock", "payout", "confirm"] : ["pay", "payout"];
+  return kind === "native"
+    ? ["connect", "details", ...pay]
+    : ["connect", "account", "details", "send", "bridge", ...pay];
+};
 
 const POLL_MS = 3000;
 const DETAILS_WAIT_MS = 15 * 60_000;
@@ -94,16 +110,37 @@ export function payoutFrom(s: Status): Payout {
   return { destination, amount, memo, memoType };
 }
 
-export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Promise<Status> {
+/** Connects the wallets and, for a bridged chain, opens the device's sponsored Stellar account. */
+async function connect(q: CashOut, deps: FlowDeps, on: Progress) {
   on.stage("connect");
   const bridge = q.chain.kind === "bridge";
   const source = bridge ? await deps.sourceWallet(q.chain.id) : undefined;
   const signer = bridge ? await deps.deviceSigner() : await deps.stellarWallet();
-
   if (bridge) {
     on.stage("account");
     await deps.openAccount(signer);
   }
+  return { source, signer };
+}
+
+/** Moves USDC from the source chain onto the user's Stellar account. */
+async function bridgeIn(
+  source: BridgeWallet,
+  chain: string,
+  amount: string,
+  signer: TxSigner,
+  deps: FlowDeps,
+  on: Progress,
+) {
+  on.stage("send");
+  const burnTx = await source.burn(toUnits6(amount), signer.publicKey());
+  on.stage("bridge");
+  on.note("Circle confirms the transfer, which takes a few minutes on testnet");
+  await deps.requestMint({ source_domain: SOURCE_DOMAIN[chain], tx_hash: burnTx, recipient: signer.publicKey() });
+}
+
+export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Promise<Status> {
+  const { source, signer } = await connect(q, deps, on);
 
   on.stage("details");
   const w = await deps.startWithdrawal({
@@ -129,15 +166,7 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
 
   let hash: string;
   if (source) {
-    on.stage("send");
-    const burnTx = await source.burn(toUnits6(payout.amount), signer.publicKey());
-    on.stage("bridge");
-    on.note("Circle confirms the transfer, which takes a few minutes on testnet");
-    await deps.requestMint({
-      source_domain: SOURCE_DOMAIN[q.chain.id],
-      tx_hash: burnTx,
-      recipient: signer.publicKey(),
-    });
+    await bridgeIn(source, q.chain.id, payout.amount, signer, deps, on);
     on.stage("pay");
     hash = await deps.payAnchor(signer, payout);
   } else {
@@ -148,4 +177,68 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
 
   on.stage("payout");
   return waitFor(w, (s) => s.status === "completed", deps, PAYOUT_WAIT_MS, "the payout");
+}
+
+const P2P_MARGIN_MS = 5 * 60_000;
+
+async function p2pWait(
+  run: P2pRun,
+  done: (s: P2pStatus) => boolean,
+  deps: FlowDeps,
+  untilMs: number,
+): Promise<P2pStatus | null> {
+  while (deps.now() < untilMs) {
+    const s = await run.status();
+    if (s.status === "error")
+      throw new Error("The escrow order stopped. Your USDC stays locked until it can be refunded.");
+    if (done(s)) return s;
+    await deps.sleep(POLL_MS);
+  }
+  return null;
+}
+
+/** P2P cash-out: lock USDC in the escrow, a liquidity provider pays the bank, the user confirms and releases it. */
+export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps, on: Progress): Promise<P2pStatus> {
+  if (!on.confirmArrival) throw new Error("This route needs a confirm step");
+  const { source, signer } = await connect(q, deps, on);
+
+  on.stage("details");
+  const run = await deps.startP2p({
+    domain: q.anchor,
+    signer,
+    amount: q.amount,
+    account: q.account,
+    bankCode: q.bankCode,
+  });
+  const { order } = run;
+  if (source) await bridgeIn(source, q.chain.id, order.amount, signer, deps, on);
+  else await deps.holdUsdc(signer, order.amount);
+
+  on.stage("lock");
+  const policy = { contract: order.contract, lps: [order.lp] };
+  const lockTx = await deps.escrow(signer, policy, {
+    fn: "open",
+    lp: order.lp,
+    amount: order.amount,
+    payout_ref: order.payout_ref,
+  });
+  const locked = await run.lock(lockTx);
+
+  on.stage("payout");
+  on.note("The liquidity provider sees your locked USDC and pays your bank");
+  const deadlineMs = (locked.deadline ?? 0) * 1000 || deps.now() + 3600_000;
+  const paid = await p2pWait(run, (s) => s.status === "completed" || s.chain_state === "Refunded", deps, deadlineMs);
+  if (!paid || paid.chain_state === "Refunded") {
+    const id = paid?.order_id ?? (await run.status()).order_id;
+    if (!paid && id) await deps.escrow(signer, policy, { fn: "refund", order_id: id });
+    throw new Error("The liquidity provider did not pay in time, so your USDC went back to your Stellar account.");
+  }
+
+  on.stage("confirm");
+  on.note("Check your bank. Confirm only once the money is there.");
+  await on.confirmArrival();
+  await deps.escrow(signer, policy, { fn: "release", order_id: paid.order_id! });
+  const released = await p2pWait(run, (s) => s.chain_state === "Released", deps, deps.now() + P2P_MARGIN_MS);
+  if (!released) throw new Error("The release was sent but has not shown on Stellar yet");
+  return released;
 }

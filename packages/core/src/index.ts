@@ -18,3 +18,4 @@ export * from "./rateLimit.js";
 export * from "./signatures.js";
 export * from "./testRates.js";
 export * from "./escrow.js";
+export * from "./p2pClient.js";

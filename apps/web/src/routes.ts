@@ -12,6 +12,8 @@ export type Route = {
   testRate: number;
   /** Most a test payout sends, in the payout currency. */
   testCap?: number;
+  /** Paid by a liquidity provider against an on-chain escrow, not through SEP-24. */
+  p2p?: boolean;
 };
 
 const OWN = "PinkBunny test anchor (SEP-24)";
@@ -53,6 +55,8 @@ export const ROUTES: Route[] = [
     currency: "NGN",
     rail: "Bank",
     via: "On-chain escrow with a liquidity provider",
+    anchor: ANCHOR_DOMAIN,
+    p2p: true,
   }),
 ];
 export const FEE_BPS = 50; // 0.5%, matches the escrow contract's test setting

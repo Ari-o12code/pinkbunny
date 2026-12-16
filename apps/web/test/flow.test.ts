@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { TxSigner } from "@cashout/core/src/anchor";
-import { payoutFrom, runCashOut, toUnits6, type FlowDeps, type StageId, type Status } from "../src/services/flow";
+import type { P2pStatus } from "@cashout/core/src/p2pClient";
+import {
+  payoutFrom,
+  runCashOut,
+  runP2p,
+  toUnits6,
+  type FlowDeps,
+  type StageId,
+  type Status,
+} from "../src/services/flow";
 
 const signer = (g: string): TxSigner => ({ publicKey: () => g, signTx: async () => undefined });
 const READY: Status = {
@@ -11,9 +20,11 @@ const READY: Status = {
   withdraw_memo_type: "text",
 };
 
-function deps(statuses: Status[]) {
+function deps(statuses: Status[], p2p: P2pStatus[] = []) {
   const calls: string[] = [];
   let i = 0;
+  let j = 0;
+  let clock = 1_000_000_000_000;
   const d: FlowDeps = {
     sourceWallet: async (chain) => (
       calls.push(`wallet:${chain}`),
@@ -29,7 +40,26 @@ function deps(statuses: Status[]) {
     requestMint: async (q) => calls.push(`mint:${q.source_domain}:${q.tx_hash}:${q.recipient}`),
     payAnchor: async (s, p) => (calls.push(`pay:${s.publicKey()}:${p.amount}:${p.memo}`), "abcdef123"),
     payFromWallet: async (s, p) => (calls.push(`wallet-pay:${s.publicKey()}:${p.amount}`), "fedcba321"),
-    sleep: async () => undefined,
+    startP2p: async (q) => (
+      calls.push(`p2p:${q.signer.publicKey()}:${q.amount}:${q.bankCode}`),
+      {
+        order: { id: "o1", contract: "CESCROW", lp: "GLP", amount: q.amount, payout_ref: "ab".repeat(32) },
+        lock: async (h) => (
+          calls.push(`lock:${h}`),
+          { id: "o1", status: "pending_user_transfer_start", deadline: clock / 1000 + 3600 }
+        ),
+        status: async () => p2p[Math.min(j++, p2p.length - 1)],
+      }
+    ),
+    escrow: async (s, policy, req) => (
+      calls.push(`escrow:${s.publicKey()}:${req.fn}:${"order_id" in req ? req.order_id : req.amount}`),
+      "lockhash"
+    ),
+    holdUsdc: async (s, amount) => calls.push(`hold:${s.publicKey()}:${amount}`),
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
   };
   return { d, calls };
 }
@@ -87,5 +117,58 @@ describe("cash-out flow", () => {
     expect(() => toUnits6("1.1234567")).toThrow();
     expect(() => payoutFrom({ status: "pending_user_transfer_start" })).toThrow(/where to send/);
     expect(payoutFrom(READY)).toEqual({ destination: "GANCHOR", amount: "25.0000000", memo: "m1", memoType: "text" });
+  });
+});
+
+describe("P2P cash-out", () => {
+  const paid: P2pStatus = { id: "o1", status: "completed", order_id: "7", chain_state: "Paid" };
+  const confirm = (calls: string[]) => async () => {
+    calls.push("confirmed");
+  };
+
+  it("locks, waits for the provider, and releases after the user confirms", async () => {
+    const { d, calls } = deps([], [{ id: "o1", status: "pending_anchor" }, paid, { ...paid, chain_state: "Released" }]);
+    const p = progress();
+    const final = await runP2p({ ...base, chain: { id: "stellar", kind: "native" }, bankCode: "057" }, d, {
+      ...p.on,
+      confirmArrival: confirm(calls),
+    });
+    expect(final.chain_state).toBe("Released");
+    expect(p.stages).toEqual(["connect", "details", "lock", "payout", "confirm"]);
+    expect(calls).toEqual([
+      "p2p:GFREIGHTER:25:057",
+      "hold:GFREIGHTER:25",
+      "escrow:GFREIGHTER:open:25",
+      "lock:lockhash",
+      "confirmed",
+      "escrow:GFREIGHTER:release:7",
+    ]);
+  });
+
+  it("bridges to the device key before it locks", async () => {
+    const { d, calls } = deps([], [paid, { ...paid, chain_state: "Released" }]);
+    await runP2p({ ...base, chain: { id: "base", kind: "bridge" } }, d, {
+      ...progress().on,
+      confirmArrival: confirm(calls),
+    });
+    expect(calls.slice(0, 5)).toEqual([
+      "wallet:base",
+      "open:GDEVICE",
+      "p2p:GDEVICE:25:undefined",
+      "burn:25000000:GDEVICE",
+      "mint:6:0xburn:GDEVICE",
+    ]);
+  });
+
+  it("refunds when the provider misses the deadline", async () => {
+    const { d, calls } = deps([], [{ id: "o1", status: "pending_anchor", order_id: "7", chain_state: "Locked" }]);
+    await expect(
+      runP2p({ ...base, chain: { id: "stellar", kind: "native" } }, d, {
+        ...progress().on,
+        confirmArrival: confirm(calls),
+      }),
+    ).rejects.toThrow(/did not pay in time/);
+    expect(calls).toContain("escrow:GFREIGHTER:refund:7");
+    expect(calls).not.toContain("confirmed");
   });
 });

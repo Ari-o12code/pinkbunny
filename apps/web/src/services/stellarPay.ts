@@ -1,5 +1,5 @@
 // Pays the payout partner straight from the user's own Stellar wallet, swapping XLM if they hold no USDC.
-import { Account, Asset, BASE_FEE, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Asset, BASE_FEE, Operation, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import { STELLAR } from "@cashout/core/src/constants";
 import { testnetUsdc } from "@cashout/core/src/sponsor";
@@ -11,13 +11,18 @@ type Fetch = typeof fetch;
 const SLIPPAGE = 1.02;
 
 export async function usdcBalance(account: string, horizon = STELLAR.horizon, f: Fetch = fetch): Promise<number> {
+  return (await usdcLine(account, horizon, f).catch(() => null)) ?? 0;
+}
+
+/** The account's USDC balance, or null when it has no USDC trustline. */
+async function usdcLine(account: string, horizon: string, f: Fetch): Promise<number | null> {
   const r = await f(`${horizon}/accounts/${account}`);
-  if (!r.ok) return 0;
+  if (!r.ok) throw new Error("Stellar account not found");
   const { balances } = (await r.json()) as {
     balances: { asset_code?: string; asset_issuer?: string; balance: string }[];
   };
   const b = balances.find((x) => x.asset_code === "USDC" && x.asset_issuer === STELLAR.usdcIssuer);
-  return b ? Number(b.balance) : 0;
+  return b ? Number(b.balance) : null;
 }
 
 /** Most XLM to spend for the USDC, from Horizon's best path plus 2% for price movement. */
@@ -51,20 +56,44 @@ export async function payFromWallet(
   f: Fetch = fetch,
 ): Promise<string> {
   const account = signer.publicKey();
-  const a = await f(`${horizon}/accounts/${account}`);
-  if (!a.ok) throw new Error("Stellar account not found");
-  const { sequence } = (await a.json()) as { sequence: string };
   const op = swap
     ? xlmToUsdcOp({ account, usdcAmount: p.amount, maxXlm: swap.maxXlm, path: swap.path, destination: p.destination })
     : Operation.payment({ destination: p.destination, asset: testnetUsdc(), amount: p.amount });
-  const tx = new TransactionBuilder(new Account(account, sequence), {
+  return submitOwn(signer, [op], memoFor(p), horizon, f);
+}
+
+/** Puts enough USDC in the wallet for an escrow lock, adding the trustline and swapping XLM as needed. */
+export async function holdUsdc(signer: TxSigner, usdc: string, horizon = STELLAR.horizon, f: Fetch = fetch) {
+  const account = signer.publicKey();
+  const have = await usdcLine(account, horizon, f);
+  if (have !== null && have >= Number(usdc)) return;
+  const short = (Number(usdc) - (have ?? 0)).toFixed(7);
+  const swap = await quoteXlm(short, horizon, f);
+  const ops = [
+    ...(have === null ? [Operation.changeTrust({ asset: testnetUsdc() })] : []),
+    xlmToUsdcOp({ account, usdcAmount: short, maxXlm: swap.maxXlm, path: swap.path, destination: account }),
+  ];
+  await submitOwn(signer, ops, undefined, horizon, f);
+}
+
+async function submitOwn(
+  signer: TxSigner,
+  ops: xdr.Operation[],
+  memo: ReturnType<typeof memoFor> | undefined,
+  horizon: string,
+  f: Fetch,
+): Promise<string> {
+  const account = signer.publicKey();
+  const a = await f(`${horizon}/accounts/${account}`);
+  if (!a.ok) throw new Error("Stellar account not found");
+  const { sequence } = (await a.json()) as { sequence: string };
+  const b = new TransactionBuilder(new Account(account, sequence), {
     fee: BASE_FEE,
     networkPassphrase: STELLAR.passphrase,
-  })
-    .addOperation(op)
-    .addMemo(memoFor(p))
-    .setTimeout(120)
-    .build();
+  });
+  for (const op of ops) b.addOperation(op);
+  if (memo) b.addMemo(memo);
+  const tx = b.setTimeout(120).build();
   await signer.signTx(tx);
   const r = await f(`${horizon}/transactions`, {
     method: "POST",

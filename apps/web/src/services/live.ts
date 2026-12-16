@@ -1,16 +1,18 @@
 // The real dependencies for the cash-out flow, loaded only when someone starts one.
 import type { EvmChain } from "@cashout/core/src/constants";
 import type { FlowDeps } from "./flow";
+import { RELAYER_URL } from "./config";
 
 const EVM_CHAIN: Record<string, EvmChain> = { base: "baseSepolia", ethereum: "ethereumSepolia" };
 
 export async function liveDeps(): Promise<FlowDeps> {
-  const [anchor, device, relayer, pay, freighter] = await Promise.all([
+  const [anchor, device, relayer, pay, freighter, p2p] = await Promise.all([
     import("./anchor"),
     import("./deviceKey"),
     import("./relayer"),
     import("./stellarPay"),
     import("../wallets/freighter"),
+    import("@cashout/core/src/p2pClient"),
   ]);
   return {
     async sourceWallet(chain) {
@@ -29,6 +31,10 @@ export async function liveDeps(): Promise<FlowDeps> {
       const enough = (await pay.usdcBalance(s.publicKey())) >= Number(p.amount);
       return pay.payFromWallet(s, p, enough ? null : await pay.quoteXlm(p.amount));
     },
+    startP2p: anchor.startP2p,
+    escrow: (s, policy, req) => p2p.escrowCall(s, RELAYER_URL, policy, req),
+    holdUsdc: (s, amount) => pay.holdUsdc(s, amount),
+    now: Date.now,
     sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
   };
 }

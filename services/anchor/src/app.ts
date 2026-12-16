@@ -426,6 +426,8 @@ ${
     }),
   );
 
+  app.get("/p2p/banks", async (c) => c.json((await ngnBanks()).map(({ code, name }) => ({ code, name }))));
+
   app.post("/p2p/orders", async (c) => {
     if (!chain) return bad(c, "p2p is not open", 404);
     const s = session(c);

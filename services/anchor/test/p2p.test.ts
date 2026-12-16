@@ -86,6 +86,13 @@ describe("p2p routes", () => {
     expect(info.contract).toMatch(/^C/);
   });
 
+  it("lists the banks the provider pays", async () => {
+    const r = rail([]);
+    r.banks = async () => [{ name: "Zenith Bank", code: "057", slug: "zenith" } as never];
+    const banks = await (await setup(fakeChain(), r).app.request("/p2p/banks")).json();
+    expect(banks).toEqual([{ code: "057", name: "Zenith Bank" }]);
+  });
+
   it("reports a closed route when no escrow is configured", async () => {
     const store = new MemoryStore();
     const app = createApp(

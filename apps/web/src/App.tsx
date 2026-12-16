@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { units6ToString } from "@cashout/core/src/amount";
-import { runCashOut, stagesFor, type StageId } from "./services/flow";
+import type { Bank } from "@cashout/core/src/p2pClient";
+import { runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
 import { APP_NAME, TAGLINE } from "./brand";
 import { BunnyMark } from "./BunnyMark";
 import { FEE_BPS, ROUTES } from "./routes";
@@ -9,7 +10,7 @@ import { CHAINS, type SourceChain } from "./chains";
 import { accountError, accountHint, amountError, feeFor, formatUsdc, normalizeAccount, parseUsdc } from "./validate";
 
 type Step = "form" | "review" | "track";
-const stageLabel = (id: StageId, c: SourceChain) =>
+const stageLabel = (id: StageId, c: SourceChain, p2p: boolean) =>
   ({
     connect: `Connect ${c.wallet}`,
     account: `Open your ${APP_NAME} Stellar account`,
@@ -17,7 +18,9 @@ const stageLabel = (id: StageId, c: SourceChain) =>
     send: `Send USDC from ${c.label}`,
     bridge: "Circle moves it to Stellar",
     pay: "Pay the payout partner on Stellar",
-    payout: "Payout sent to your account",
+    lock: "Lock your USDC in the escrow",
+    payout: p2p ? "A liquidity provider pays your bank" : "Payout sent to your account",
+    confirm: "Confirm the money arrived",
   })[id];
 
 interface Run {
@@ -27,7 +30,10 @@ interface Run {
   error: string;
   detailsUrl: string;
   done: boolean;
+  p2p: boolean;
+  confirming: boolean;
 }
+type P2pOptions = { open: boolean; banks: Bank[] } | "failed";
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 
 export default function App() {
@@ -37,8 +43,20 @@ export default function App() {
   const [account, setAccount] = useState("");
   const [step, setStep] = useState<Step>("form");
   const [run, setRun] = useState<Run | null>(null);
+  const [bankCode, setBankCode] = useState("");
+  const [p2p, setP2p] = useState<P2pOptions | null>(null);
+  const arrived = useRef<(() => void) | null>(null);
+  const askedP2p = useRef(false);
   const route = ROUTES.find((r) => r.id === routeId)!;
   const chain = CHAINS.find((c) => c.id === chainId)!;
+
+  useEffect(() => {
+    if (!route.p2p || !route.anchor || askedP2p.current) return;
+    askedP2p.current = true;
+    import("./services/anchor").then((a) => a.p2pOptions(route.anchor!)).then(setP2p, () => setP2p("failed"));
+  }, [route]);
+  const banks = typeof p2p === "object" && p2p ? p2p.banks : [];
+  const p2pOpen = typeof p2p === "object" && !!p2p?.open;
 
   const q = useMemo(() => {
     const units = parseUsdc(amount) ?? 0n;
@@ -49,10 +67,47 @@ export default function App() {
   }, [amount, route]);
   const amountErr = amountError(amount);
   const accountErr = accountError(route.currency, account);
-  const valid = !amountErr && !accountErr;
+  const bankErr = route.p2p && banks.length && !banks.some((b) => b.code === bankCode) ? "Pick your bank" : "";
+  const valid = !amountErr && !accountErr && !bankErr;
+
+  async function startP2p() {
+    const stages = stagesFor(chain.kind, true);
+    setRun({ stages, at: 0, note: "", error: "", detailsUrl: "", done: false, p2p: true, confirming: false });
+    setStep("track");
+    const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
+    try {
+      const { liveDeps } = await import("./services/live");
+      await runP2p(
+        {
+          chain,
+          anchor: route.anchor!,
+          amount: units6ToString(q.units),
+          currency: route.currency,
+          account: normalizeAccount(account),
+          mobile: false,
+          bankCode: banks.length ? bankCode : undefined,
+        },
+        await liveDeps(),
+        {
+          stage: (id) => update({ at: stages.indexOf(id), note: "" }),
+          note: (note) => update({ note }),
+          detailsUrl: () => undefined,
+          confirmArrival: () =>
+            new Promise<void>((ok) => {
+              arrived.current = ok;
+              update({ confirming: true });
+            }),
+        },
+      );
+      update({ at: stages.length, done: true, note: "" });
+    } catch (e) {
+      update({ error: message(e), confirming: false });
+    }
+  }
 
   async function start() {
     if (!route.anchor) return;
+    if (route.p2p) return startP2p();
     // Opened during the click so popup blockers allow it. The anchor's page loads here once it is ready.
     const popup = window.open("about:blank", "pinkbunny-details", "popup,width=480,height=720");
     if (popup) {
@@ -61,7 +116,7 @@ export default function App() {
       popup.document.body.textContent = "Getting your payout details ready…";
     }
     const stages = stagesFor(chain.kind);
-    setRun({ stages, at: 0, note: "", error: "", detailsUrl: "", done: false });
+    setRun({ stages, at: 0, note: "", error: "", detailsUrl: "", done: false, p2p: false, confirming: false });
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
     try {
@@ -176,6 +231,21 @@ export default function App() {
                 </div>
                 {account && accountErr && <small className="err">{accountErr}</small>}
               </label>
+              {route.p2p && banks.length > 0 && (
+                <label>
+                  Bank
+                  <div className="field">
+                    <select value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
+                      <option value="">Choose your bank</option>
+                      {banks.map((b) => (
+                        <option key={b.code} value={b.code}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </label>
+              )}
               <Quote fee={formatUsdc(q.fee)} receive={q.receive} currency={route.currency} capped={q.capped} />
               <button disabled={!valid}>Continue</button>
             </form>
@@ -193,17 +263,28 @@ export default function App() {
                 <dd>{formatUsdc(q.fee)} USDC</dd>
                 <dt>To</dt>
                 <dd>
-                  {route.label}, {normalizeAccount(account)}
+                  {route.label}, {route.p2p && bankCode ? `${banks.find((b) => b.code === bankCode)?.name}, ` : ""}
+                  {normalizeAccount(account)}
                 </dd>
                 <dt>They receive about</dt>
                 <dd>
                   {fmt(q.receive)} {route.currency}
                 </dd>
               </dl>
-              {route.anchor ? (
+              {route.p2p && (
+                <p>
+                  Your USDC is locked in an escrow until you confirm the money arrived. If no one pays within an hour,
+                  it comes back to you.
+                </p>
+              )}
+              {route.anchor && (!route.p2p || p2pOpen) ? (
                 <button onClick={start}>Confirm in {chain.wallet}</button>
               ) : (
-                <p className="err">The P2P route is not open on testnet yet. Pick another payout for now.</p>
+                <p className="err">
+                  {p2p === null
+                    ? "Checking the escrow…"
+                    : "The P2P route is not open on testnet yet. Pick another payout for now."}
+                </p>
               )}
               <button className="ghost" onClick={() => setStep("form")}>
                 Back
@@ -217,7 +298,7 @@ export default function App() {
               <ol className="stages">
                 {run.stages.map((id, i) => (
                   <li key={id} className={i < run.at ? "done" : i === run.at && !run.error ? "now" : ""}>
-                    {stageLabel(id, chain)}
+                    {stageLabel(id, chain, run.p2p)}
                   </li>
                 ))}
               </ol>
@@ -228,6 +309,16 @@ export default function App() {
                     Open the payout details
                   </a>
                 </p>
+              )}
+              {run.confirming && !run.error && !run.done && (
+                <button
+                  onClick={() => {
+                    setRun((r) => (r ? { ...r, confirming: false } : r));
+                    arrived.current?.();
+                  }}
+                >
+                  The money arrived, release the USDC
+                </button>
               )}
               {run.error && <p className="err">{run.error}</p>}
               {(run.done || run.error) && <button onClick={() => setStep("form")}>Send another</button>}
