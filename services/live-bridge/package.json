@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@cashout/core": "workspace:*",
-    "@solana/web3.js": "^1.99.0",
+    "@solana/web3.js": "^3.2.1",
     "@stellar/stellar-sdk": "^17.5.0"
   },
   "devDependencies": {
