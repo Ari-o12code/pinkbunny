@@ -10,9 +10,10 @@ import {
   Operation,
   rpc,
   scValToNative,
+  SorobanDataBuilder,
   StrKey,
   TransactionBuilder,
-  type xdr,
+  xdr,
 } from "@stellar/stellar-sdk";
 import { ESCROW_FEE_BPS, ESCROW_TIMEOUT_SECS, STELLAR } from "@cashout/core";
 
@@ -21,15 +22,16 @@ const WASM = process.env.WASM ?? "../../contracts/escrow/target/wasm32v1-none/re
 const server = new rpc.Server(STELLAR.rpc);
 const log = (s: string) => console.log(`[deploy] ${s}`);
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+// The deployer pays to keep the contract live through the hackathon, so users only pay rent on their own orders.
+const LIVE_LEDGERS = 30 * 17_280;
 
-async function submit(signer: Keypair, op: xdr.Operation) {
+async function submit(signer: Keypair, op: xdr.Operation, footprint?: xdr.LedgerKey[]) {
   const source = await server.getAccount(signer.publicKey());
-  const tx = await server.prepareTransaction(
-    new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: STELLAR.passphrase })
-      .addOperation(op)
-      .setTimeout(120)
-      .build(),
-  );
+  const b = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: STELLAR.passphrase })
+    .addOperation(op)
+    .setTimeout(120);
+  if (footprint) b.setSorobanData(new SorobanDataBuilder().setReadOnly(footprint).build());
+  const tx = await server.prepareTransaction(b.build());
   tx.sign(signer);
   const sent = await server.sendTransaction(tx);
   if (sent.status === "ERROR") throw new Error("transaction refused");
@@ -74,6 +76,17 @@ async function main() {
     }),
   );
   const contract = String(scValToNative(created.returnValue!));
+  await submit(deployer, Operation.extendFootprintTtl({ extendTo: LIVE_LEDGERS }), [
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(contract).toScAddress(),
+        key: xdr.ScVal.scvLedgerKeyContractInstance(),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    ),
+    xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: wasmHash })),
+  ]);
+  log(`contract and code kept live for ${LIVE_LEDGERS / 17_280} days`);
 
   const sim = await server.simulateTransaction(
     new TransactionBuilder(new Account(deployer.publicKey(), "0"), {

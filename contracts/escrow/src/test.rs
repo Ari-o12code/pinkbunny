@@ -1,6 +1,7 @@
 extern crate std;
 use super::*;
 use proptest::prelude::*;
+use soroban_sdk::testutils::storage::Persistent as _;
 use soroban_sdk::testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{IntoVal, Val, Vec};
@@ -342,4 +343,18 @@ proptest! {
             );
         }
     }
+}
+
+#[test]
+fn orders_outlive_the_longest_timeout() {
+    let t = setup();
+    let id = t.c.open(&t.user, &t.lp, &10_0000000, &r(&t.e));
+    let ttl = t.e.as_contract(&t.c.address, || {
+        t.e.storage().persistent().get_ttl(&Key::Order(id))
+    });
+    assert!(ttl >= ORDER_TTL);
+    assert!(
+        u64::from(ORDER_TTL) * 5 > 7 * 24 * 3600,
+        "covers a 7-day timeout at 5s ledgers"
+    );
 }

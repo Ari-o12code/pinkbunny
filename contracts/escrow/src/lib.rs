@@ -83,6 +83,8 @@ const MAX_FEE_BPS: u32 = 500; // 5% hard ceiling
 const MIN_TIMEOUT: u64 = 60;
 const MAX_TIMEOUT: u64 = 7 * 24 * 3600;
 const DAY_LEDGERS: u32 = 17_280;
+/// Orders stay live past the longest timeout plus a day to settle. Users pay rent only for their own order.
+const ORDER_TTL: u32 = 8 * DAY_LEDGERS;
 
 #[contract]
 pub struct Escrow;
@@ -105,7 +107,7 @@ fn save(e: &Env, id: u64, o: &Order) {
     e.storage().persistent().set(&Key::Order(id), o);
     e.storage()
         .persistent()
-        .extend_ttl(&Key::Order(id), 30 * DAY_LEDGERS, 60 * DAY_LEDGERS);
+        .extend_ttl(&Key::Order(id), ORDER_TTL, ORDER_TTL);
 }
 
 /// Fee rounded up, so splitting an order cannot dodge it.
@@ -172,9 +174,6 @@ impl Escrow {
         token::Client::new(&e, &c.token).transfer(&user, e.current_contract_address(), &amount);
         let id: u64 = e.storage().instance().get(&Key::NextId).unwrap_or(0);
         e.storage().instance().set(&Key::NextId, &(id + 1));
-        e.storage()
-            .instance()
-            .extend_ttl(30 * DAY_LEDGERS, 60 * DAY_LEDGERS);
         let deadline = e.ledger().timestamp() + c.timeout_secs;
         let o = Order {
             user,
