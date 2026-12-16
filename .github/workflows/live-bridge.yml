@@ -1,0 +1,26 @@
+name: live-bridge
+# Throwaway keys per run; waits for the printed Solana address to be funded.
+on:
+  workflow_dispatch:
+    inputs:
+      amount:
+        description: USDC to move (max 5)
+        default: "1"
+      wait_minutes:
+        description: Minutes to wait for funding
+        default: "30"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @cashout/live-bridge start
+        env:
+          AMOUNT: ${{ inputs.amount }}
+          WAIT_MINUTES: ${{ inputs.wait_minutes }}

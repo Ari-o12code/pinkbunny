@@ -1,0 +1,22 @@
+name: test
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: packages/core/scripts/fetch-idl.sh
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+      - run: pnpm --filter @cashout/web build
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+        working-directory: contracts/escrow
+      - run: rustup target add wasm32v1-none && cargo build --target wasm32v1-none --release
+        working-directory: contracts/escrow
