@@ -41,8 +41,8 @@ const env = (n: string) => process.env[n]?.trim() || undefined;
 const sponsor = env("STELLAR_SPONSOR_SECRET") ? Keypair.fromSecret(env("STELLAR_SPONSOR_SECRET")!) : Keypair.random();
 const user = env("STELLAR_USER_SECRET") ? Keypair.fromSecret(env("STELLAR_USER_SECRET")!) : Keypair.random();
 const sol = env("SOLANA_OWNER_SECRET")
-  ? SolKeypair.fromSecretKey(Uint8Array.from(JSON.parse(env("SOLANA_OWNER_SECRET")!)))
-  : SolKeypair.generate();
+  ? await SolKeypair.fromSecretKey(Uint8Array.from(JSON.parse(env("SOLANA_OWNER_SECRET")!)))
+  : await SolKeypair.generate();
 
 const horizon = new Horizon.Server(STELLAR.horizon);
 const soroban = new rpc.Server(STELLAR.rpc);
@@ -83,13 +83,13 @@ async function main() {
   log("L2 hidden account ready, user holds 0 XLM, USDC trustline present");
 
   // L3: Solana side has devnet SOL and USDC.
-  const ata = associatedTokenAddress(new PublicKey(SOLANA.usdcMint), sol.publicKey);
-  let solBal = await conn.getBalance(sol.publicKey);
+  const ata = await associatedTokenAddress(new PublicKey(SOLANA.usdcMint), sol.publicKey);
+  let solBal = Number(await conn.getBalance(sol.publicKey));
   if (solBal < 0.05e9) {
     try {
       const s = await conn.requestAirdrop(sol.publicKey, 1e9);
       await conn.confirmTransaction(s, "confirmed");
-      solBal = await conn.getBalance(sol.publicKey);
+      solBal = Number(await conn.getBalance(sol.publicKey));
     } catch (e) {
       log(`devnet SOL airdrop refused: ${e instanceof Error ? e.message.slice(0, 120) : e}`);
     }
@@ -111,7 +111,7 @@ async function main() {
     while (Date.now() < until && (solBal < 0.01e9 || usdc < AMOUNT)) {
       log(`waiting for funding: send ${need}`);
       await new Promise((r) => setTimeout(r, 30_000));
-      solBal = await conn.getBalance(sol.publicKey);
+      solBal = Number(await conn.getBalance(sol.publicKey));
       usdc = await usdcOf();
     }
     if (solBal < 0.01e9 || usdc < AMOUNT) {
@@ -122,9 +122,9 @@ async function main() {
   }
 
   // L4: guarded burn.
-  const eventData = SolKeypair.generate();
+  const eventData = await SolKeypair.generate();
   const fwd = contractToBytes32(STELLAR.cctpForwarder);
-  const ix = buildDepositForBurnWithHook(sol.publicKey, eventData.publicKey, {
+  const ix = await buildDepositForBurnWithHook(sol.publicKey, eventData.publicKey, {
     amount: AMOUNT,
     destinationDomain: DOMAIN.stellar,
     mintRecipient: fwd,

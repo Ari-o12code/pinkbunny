@@ -27,12 +27,9 @@ No key is committed. Live runs create throwaway testnet keys in memory, or read 
 
 ## Known and Accepted Advisories
 
-| Advisory                                 | Where                         | Why it is accepted                                                                                                                  |
-| ---------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| stream-json below 3.6.0 (3 moderate)     | `@solana/web3.js` to `jayson` | web3.js loads `jayson/lib/client/browser`, which never imports stream-json. stream-json 3 breaks jayson, so it cannot be overridden |
-| RUSTSEC-2026-0387 (crypto-bigint)        | `soroban-env-host`, test only | Not in the contract's wasm. Pinned by soroban-sdk 30                                                                                |
-| RUSTSEC-2026-0620 (curve25519-dalek 4.1) | `soroban-env-host`, test only | Not in the contract's wasm. Pinned by soroban-sdk 30                                                                                |
-
-uuid is overridden to 11.1.1 or later for `jayson`, which clears the uuid advisory.
+| Advisory                                 | Where                         | Why it is accepted                                   |
+| ---------------------------------------- | ----------------------------- | ---------------------------------------------------- |
+| RUSTSEC-2026-0387 (crypto-bigint)        | `soroban-env-host`, test only | Not in the contract's wasm. Pinned by soroban-sdk 30 |
+| RUSTSEC-2026-0620 (curve25519-dalek 4.1) | `soroban-env-host`, test only | Not in the contract's wasm. Pinned by soroban-sdk 30 |
 
 The threat model is in [docs/threat-model.md](docs/threat-model.md).

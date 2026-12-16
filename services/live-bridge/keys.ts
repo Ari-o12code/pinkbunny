@@ -10,7 +10,7 @@ if (existsSync(file)) {
 }
 const sponsor = Keypair.random();
 const user = Keypair.random();
-const sol = SolKeypair.generate();
+const sol = await SolKeypair.generate();
 writeFileSync(
   file,
   [

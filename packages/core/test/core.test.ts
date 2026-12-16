@@ -33,8 +33,8 @@ import {
 const idl = JSON.parse(readFileSync(new URL("../.cache/token_messenger_minter_v2.json", import.meta.url), "utf8"));
 const user = Keypair.random().publicKey();
 const fwd = contractToBytes32(STELLAR.cctpForwarder);
-const owner = SolKeypair.generate().publicKey;
-const eventData = SolKeypair.generate().publicKey;
+const owner = (await SolKeypair.generate()).publicKey;
+const eventData = (await SolKeypair.generate()).publicKey;
 
 function burn(over: Partial<Parameters<typeof buildDepositForBurnWithHook>[2]> = {}) {
   return buildDepositForBurnWithHook(owner, eventData, {
@@ -84,8 +84,8 @@ describe("amounts", () => {
 });
 
 describe("Solana burn instruction", () => {
-  it("matches the IDL: discriminator, account order, writable and signer flags", () => {
-    const ix = burn();
+  it("matches the IDL: discriminator, account order, writable and signer flags", async () => {
+    const ix = await burn();
     const def = (idl as any).instructions.find((i: any) => i.name === "deposit_for_burn_with_hook");
     expect([...ix.data.subarray(0, 8)]).toEqual(def.discriminator);
     expect(ix.keys.length).toBe(def.accounts.length);
@@ -94,24 +94,24 @@ describe("Solana burn instruction", () => {
       if (a.address) expect(ix.keys[i].pubkey.toBase58()).toBe(a.address);
     });
   });
-  it("derives the IDL-pinned PDAs from their declared seeds", () => {
-    const ix = burn();
+  it("derives the IDL-pinned PDAs from their declared seeds", async () => {
+    const ix = await burn();
     const def = (idl as any).instructions.find((i: any) => i.name === "deposit_for_burn_with_hook");
     const tmm = new PublicKey(SOLANA.messengerMinterV2);
-    def.accounts.forEach((a: any, i: number) => {
-      if (!a.pda) return;
+    for (const [i, a] of def.accounts.entries()) {
+      if (!a.pda) continue;
       const seeds = a.pda.seeds.map((s: any) =>
         s.kind === "const"
-          ? Buffer.from(s.value)
+          ? new Uint8Array(s.value)
           : s.path === "owner"
-            ? owner.toBuffer()
-            : new PublicKey(SOLANA.usdcMint).toBuffer(),
+            ? owner.toBytes()
+            : new PublicKey(SOLANA.usdcMint).toBytes(),
       );
-      expect(ix.keys[i].pubkey.toBase58()).toBe(PublicKey.findProgramAddressSync(seeds, tmm)[0].toBase58());
-    });
+      expect(ix.keys[i].pubkey.toBase58()).toBe((await PublicKey.findProgramAddress(seeds, tmm))[0].toBase58());
+    }
   });
-  it("round-trips its arguments", () => {
-    const p = decodeBurnParams(new Uint8Array(burn().data));
+  it("round-trips its arguments", async () => {
+    const p = decodeBurnParams(new Uint8Array((await burn()).data));
     expect(p.amount).toBe(1_500_000n);
     expect(p.destinationDomain).toBe(27);
     expect(toHex(p.mintRecipient)).toBe(toHex(fwd));
@@ -121,7 +121,10 @@ describe("Solana burn instruction", () => {
 
 describe("burn guard", () => {
   const ok = { expectedRecipient: user, recipientHasTrustline: true };
-  it("passes a correct burn", () => expect(() => guardBurn(burn(), ok)).not.toThrow());
+  it("passes a correct burn", async () => {
+    const ix = await burn();
+    expect(() => guardBurn(ix, ok)).not.toThrow();
+  });
   const wallet = new Uint8Array(StrKey.decodeEd25519PublicKey(user));
   const bad: [string, any, any?][] = [
     ["mintRecipient set to the user's wallet", { mintRecipient: wallet }],
@@ -134,11 +137,15 @@ describe("burn guard", () => {
     ["over the test cap", {}, { ...ok, maxAmount: 1_000_000n }],
   ];
   for (const [name, over, ctx] of bad)
-    it(`refuses: ${name}`, () => expect(() => guardBurn(burn(over), ctx ?? ok)).toThrow(BurnGuardError));
-  it("refuses a non-zero hook version", () => {
+    it(`refuses: ${name}`, async () => {
+      const ix = await burn(over);
+      expect(() => guardBurn(ix, ctx ?? ok)).toThrow(BurnGuardError);
+    });
+  it("refuses a non-zero hook version", async () => {
     const h = encodeForwarderHookData(user);
     h[27] = 1;
-    expect(() => guardBurn(burn({ hookData: h }), ok)).toThrow(BurnGuardError);
+    const ix = await burn({ hookData: h });
+    expect(() => guardBurn(ix, ok)).toThrow(BurnGuardError);
   });
 });
 
@@ -272,9 +279,9 @@ describe("Iris poller", () => {
 });
 
 describe("SPL token helpers", () => {
-  it("derives the same associated token address as @solana/spl-token", () => {
+  it("derives the same associated token address as @solana/spl-token", async () => {
     const owner = new PublicKey("5KsYLqzrxsRAiXZpX54mnJoo2ahhX8TmSP2qWKMLZToz");
-    expect(associatedTokenAddress(new PublicKey(SOLANA.usdcMint), owner).toBase58()).toBe(
+    expect((await associatedTokenAddress(new PublicKey(SOLANA.usdcMint), owner)).toBase58()).toBe(
       "6823FGR9mmt5pLcYVEf3vCcpFE6JFcRaQwcq2Bq5e6KZ",
     );
   });

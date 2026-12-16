@@ -73,15 +73,16 @@ export function decodeBurnParams(data: Uint8Array): BurnParams {
   };
 }
 
-const pda = (seeds: (string | Uint8Array | PublicKey)[], program: PublicKey) =>
-  PublicKey.findProgramAddressSync(
-    seeds.map((s) =>
-      typeof s === "string" ? Buffer.from(s, "utf8") : s instanceof PublicKey ? s.toBuffer() : Buffer.from(s),
-    ),
-    program,
+const utf8 = new TextEncoder();
+const pda = async (seeds: (string | Uint8Array | PublicKey)[], program: PublicKey) =>
+  (
+    await PublicKey.findProgramAddress(
+      seeds.map((s) => (typeof s === "string" ? utf8.encode(s) : s instanceof PublicKey ? s.toBytes() : s)),
+      program,
+    )
   )[0];
 
-export function burnAccounts(
+export async function burnAccounts(
   owner: PublicKey,
   eventData: PublicKey,
   destinationDomain: number,
@@ -92,35 +93,35 @@ export function burnAccounts(
   return {
     owner,
     eventRentPayer: owner,
-    senderAuthorityPda: pda(["sender_authority"], tmm),
-    burnTokenAccount: associatedTokenAddress(usdcMint, owner),
-    denylistAccount: pda(["denylist_account", owner], tmm),
-    messageTransmitter: pda(["message_transmitter"], mt),
-    tokenMessenger: pda(["token_messenger"], tmm),
-    remoteTokenMessenger: pda(["remote_token_messenger", String(destinationDomain)], tmm),
-    tokenMinter: pda(["token_minter"], tmm),
-    localToken: pda(["local_token", usdcMint], tmm),
+    senderAuthorityPda: await pda(["sender_authority"], tmm),
+    burnTokenAccount: await associatedTokenAddress(usdcMint, owner),
+    denylistAccount: await pda(["denylist_account", owner], tmm),
+    messageTransmitter: await pda(["message_transmitter"], mt),
+    tokenMessenger: await pda(["token_messenger"], tmm),
+    remoteTokenMessenger: await pda(["remote_token_messenger", String(destinationDomain)], tmm),
+    tokenMinter: await pda(["token_minter"], tmm),
+    localToken: await pda(["local_token", usdcMint], tmm),
     burnTokenMint: usdcMint,
     messageSentEventData: eventData,
     messageTransmitterProgram: mt,
     tokenMessengerMinterProgram: tmm,
     tokenProgram: TOKEN_PROGRAM_ID,
     systemProgram: SystemProgram.programId,
-    eventAuthority: pda(["__event_authority"], tmm),
+    eventAuthority: await pda(["__event_authority"], tmm),
     program: tmm,
   };
 }
 
-export function buildDepositForBurnWithHook(
+export async function buildDepositForBurnWithHook(
   owner: PublicKey,
   eventData: PublicKey,
   p: BurnParams,
-): TransactionInstruction {
-  const a = burnAccounts(owner, eventData, p.destinationDomain);
+): Promise<TransactionInstruction> {
+  const a = await burnAccounts(owner, eventData, p.destinationDomain);
   const k = (pubkey: PublicKey, isWritable: boolean, isSigner: boolean) => ({ pubkey, isWritable, isSigner });
   return new TransactionInstruction({
     programId: a.tokenMessengerMinterProgram,
-    data: Buffer.from(encodeBurnParams(p)),
+    data: encodeBurnParams(p),
     keys: [
       k(a.owner, false, true),
       k(a.eventRentPayer, true, true),
