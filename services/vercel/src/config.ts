@@ -19,11 +19,13 @@ export function hostedEnv(env: Env): Env {
     set("ANCHOR_SIGNING_SECRET", () => key("anchor-signing"));
     set("ANCHOR_DISTRIBUTION_SECRET", () => key("anchor-distribution"));
     set("RELAYER_SPONSOR_SECRET", () => key("relayer-sponsor"));
+    set("ESCROW_ADMIN", () => Keypair.fromRawEd25519Seed(derive(master, "escrow-admin")).publicKey());
     set("ANCHOR_JWT_SECRET", () => derive(master, "anchor-jwt").toString("base64url"));
   }
   const dist = out.ANCHOR_DISTRIBUTION_SECRET;
   set("ANCHOR_DISTRIBUTION_ACCOUNT", () => (dist ? Keypair.fromSecret(dist).publicKey() : undefined));
   set("RELAYER_PAYEES", () => out.ANCHOR_DISTRIBUTION_ACCOUNT);
+  set("ESCROW_LPS", () => out.ANCHOR_DISTRIBUTION_ACCOUNT);
   const host = env.VERCEL_PROJECT_PRODUCTION_URL;
   if (host) {
     set("ANCHOR_HOME_DOMAIN", () => host);

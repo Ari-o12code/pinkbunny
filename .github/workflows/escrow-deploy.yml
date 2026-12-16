@@ -1,0 +1,41 @@
+name: escrow-deploy
+# Builds the P2P escrow and deploys it to testnet with a throwaway deployer. Prints the contract id.
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Hosted domain that publishes the escrow admin and treasury
+        default: pinkbunny-psi.vercel.app
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            contracts/escrow/target
+          key: cargo-${{ hashFiles('contracts/escrow/Cargo.lock') }}
+      - id: cli
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/stellar
+          key: stellar-cli-30.0.1
+      - if: steps.cli.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y libdbus-1-dev libudev-dev pkg-config
+          cargo install --locked stellar-cli --version 30.0.1
+      - run: rustup target add wasm32v1-none && stellar contract build
+        working-directory: contracts/escrow
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @cashout/live-bridge run deploy-escrow
+        env:
+          SITE: ${{ inputs.site }}

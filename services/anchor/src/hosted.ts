@@ -1,9 +1,10 @@
 // Serverless entry: Postgres for state, and a payment catch-up on each status read instead of a stream.
-import { Horizon, Keypair } from "@stellar/stellar-sdk";
+import { Horizon, Keypair, rpc } from "@stellar/stellar-sdk";
 import type { Sql } from "postgres";
 import { STELLAR } from "@cashout/core/src/constants";
 import { horizonAccounts } from "./accounts.js";
 import { createApp } from "./app.js";
+import { rpcEscrow } from "./escrowChain.js";
 import { PgStore } from "./pgStore.js";
 import { railFromEnv } from "./rails.js";
 import { horizonPages, syncPayments, throttled } from "./sync.js";
@@ -20,6 +21,12 @@ export function hostedAnchor(sql: Sql, env: Env = process.env) {
   const store = new PgStore(sql);
   const distribution = need(env, "ANCHOR_DISTRIBUTION_ACCOUNT");
   const rail = railFromEnv(env);
+  // The distribution account is the P2P liquidity provider on testnet.
+  const lpSecret = env.ANCHOR_DISTRIBUTION_SECRET;
+  const p2p =
+    env.ESCROW_CONTRACT && lpSecret
+      ? rpcEscrow(new rpc.Server(STELLAR.rpc), env.ESCROW_CONTRACT, Keypair.fromSecret(lpSecret), STELLAR.passphrase)
+      : undefined;
   const sync = throttled(() => syncPayments(horizonPages(horizon, distribution), store, distribution, rail), 3000);
   return createApp(
     {
@@ -28,7 +35,8 @@ export function hostedAnchor(sql: Sql, env: Env = process.env) {
       signingKey: Keypair.fromSecret(need(env, "ANCHOR_SIGNING_SECRET")),
       jwtSecret: need(env, "ANCHOR_JWT_SECRET"),
       distributionAccount: distribution,
+      escrowAdmin: env.ESCROW_ADMIN,
     },
-    { store, loadAccount: horizonAccounts(horizon), sync, rail },
+    { store, loadAccount: horizonAccounts(horizon), sync, rail, p2p },
   );
 }

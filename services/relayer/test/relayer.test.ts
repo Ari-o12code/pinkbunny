@@ -280,3 +280,58 @@ describe("sponsored payments", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("p2p escrow calls", () => {
+  const contract = "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY";
+  const lp = Keypair.random().publicKey();
+  const user = Keypair.random();
+  const order = { fn: "open", account: user.publicKey(), lp, amount: "2", payout_ref: "ab".repeat(32) };
+  const p2p = (over: Partial<RelayerDeps> = {}) =>
+    setup({
+      escrow: { contract, lps: [lp] },
+      loadAccount: async (id) => new Account(id, "41"),
+      ...over,
+    });
+
+  it("builds an open call the user signs, then fee-bumps it", async () => {
+    const { app, sent } = p2p();
+    const built = await post(app, "/v1/escrow/build", order);
+    expect(built.status).toBe(200);
+    const { transaction } = (await built.json()) as { transaction: string };
+    const tx = TransactionBuilder.fromXDR(transaction, STELLAR.passphrase) as Transaction;
+    expect(tx.source).toBe(user.publicKey());
+    tx.sign(user);
+    const r = await post(app, "/v1/escrow/submit", { transaction: tx.toXDR() });
+    expect(r.status).toBe(200);
+    expect(sent[0]).toBeInstanceOf(FeeBumpTransaction);
+    const bump = sent[0] as FeeBumpTransaction;
+    expect(bump.feeSource).toBe(sponsor.publicKey());
+    expect(bump.signatures).toHaveLength(1);
+    expect(signedBy(bump.innerTransaction, user.publicKey())).toBe(true);
+  });
+
+  it("refuses an LP that is not listed and a bad order id", async () => {
+    const { app } = p2p();
+    expect((await post(app, "/v1/escrow/build", { ...order, lp: Keypair.random().publicKey() })).status).toBe(400);
+    expect(
+      (await post(app, "/v1/escrow/build", { fn: "release", account: user.publicKey(), order_id: "x" })).status,
+    ).toBe(400);
+  });
+
+  it("refuses an unsigned call", async () => {
+    const { app, sent } = p2p();
+    const { transaction } = (await (await post(app, "/v1/escrow/build", order)).json()) as { transaction: string };
+    expect((await post(app, "/v1/escrow/submit", { transaction })).status).toBe(400);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("is closed when no escrow is configured", async () => {
+    const { app } = setup();
+    expect((await post(app, "/v1/escrow/build", order)).status).toBe(404);
+  });
+
+  it("reports an account that is not open", async () => {
+    const { app } = p2p({ loadAccount: async () => null });
+    expect((await post(app, "/v1/escrow/build", order)).status).toBe(404);
+  });
+});

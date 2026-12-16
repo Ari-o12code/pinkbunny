@@ -16,14 +16,17 @@ import {
   type Bank,
   type Rail,
 } from "./rails.js";
+import { payoutRefFor, settleP2p, type EscrowChain } from "./p2p.js";
 import type { Store, Withdrawal } from "./store.js";
+import { ESCROW_FEE_BPS, ESCROW_TIMEOUT_SECS } from "@cashout/core/src/escrow";
 
 export interface AnchorConfig {
   homeDomain: string; // e.g. anchor.example.com, no scheme
   baseUrl: string; // https://anchor.example.com
   signingKey: Keypair; // SEP-10 server key
   jwtSecret: string; // at least 32 bytes
-  distributionAccount: string; // receives withdrawn USDC
+  distributionAccount: string; // receives withdrawn USDC; also the P2P treasury
+  escrowAdmin?: string; // settles P2P orders the user never confirms
   passphrase?: string;
 }
 
@@ -39,6 +42,8 @@ export interface AnchorDeps {
   /** Catches up on incoming payments before a status read. Hosted runs have no stream. */
   sync?: () => Promise<void>;
   rail?: Rail;
+  /** The P2P escrow and its LP, when the route is open. */
+  p2p?: EscrowChain;
 }
 
 export { FEE_BPS };
@@ -273,7 +278,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
     if (!s) return bad(c, "authentication required", 403);
     await catchUp();
     const w = await deps.store.get(c.req.query("id") ?? "");
-    if (!w || w.account !== s.sub) return bad(c, "not found", 404);
+    if (!w || w.account !== s.sub || w.p2p) return bad(c, "not found", 404);
     return c.json({ transaction: view(w) });
   });
 
@@ -282,7 +287,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
     if (!s) return bad(c, "authentication required", 403);
     if (c.req.query("asset_code") && c.req.query("asset_code") !== "USDC") return c.json({ transactions: [] });
     await catchUp();
-    const rows = await deps.store.byAccount(s.sub);
+    const rows = (await deps.store.byAccount(s.sub)).filter((w) => !w.p2p);
     return c.json({ transactions: rows.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map(view) });
   });
 
@@ -381,6 +386,102 @@ ${
     if (await approvesTransfers(deps.store, payload)) return c.json({ approved: true });
     console.warn("paystack approval rejected");
     return bad(c, "transfer not recognised");
+  });
+
+  // P2P: the user locks USDC in the escrow for our LP, which pays the bank and marks the order paid.
+  const chain = deps.p2p;
+  const p2pView = (w: Withdrawal) => ({
+    id: w.id,
+    status: w.status,
+    amount_in: w.amountIn,
+    amount_out: w.amountIn ? (payoutMinor(w.amountIn, "NGN") / 100).toFixed(2) : undefined,
+    amount_out_asset: "iso4217:NGN",
+    order_id: w.p2p?.orderId,
+    chain_state: w.p2p?.chain,
+    deadline: w.p2p?.deadline,
+    external_transaction_id: w.externalTxId,
+    message: rail.sandbox("NGN")
+      ? "Testnet. Paid out through a provider sandbox."
+      : "Testnet. The payout is simulated.",
+  });
+  const ownP2p = async (c: Context) => {
+    const s = session(c);
+    if (!s) return null;
+    const w = await deps.store.get(c.req.param("id") ?? "");
+    return w?.p2p && w.account === s.sub ? w : undefined;
+  };
+
+  // Public settings. contract is null until the escrow is deployed and configured.
+  app.get("/p2p/info", (c) =>
+    c.json({
+      contract: chain?.contract ?? null,
+      lp: chain?.lp ?? cfg.distributionAccount,
+      admin: cfg.escrowAdmin ?? null,
+      treasury: cfg.distributionAccount,
+      fee_bps: ESCROW_FEE_BPS,
+      timeout_secs: ESCROW_TIMEOUT_SECS,
+      currencies: ["NGN"],
+      min_amount: 1,
+      max_amount: MAX_WITHDRAW,
+    }),
+  );
+
+  app.post("/p2p/orders", async (c) => {
+    if (!chain) return bad(c, "p2p is not open", 404);
+    const s = session(c);
+    if (!s) return bad(c, "authentication required", 403);
+    if (!writeLimit.allow(s.sub)) return bad(c, "too many requests", 429);
+    const b = ((await c.req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
+    const amount = String(b.amount ?? "");
+    const a = usdc(amount);
+    if (a === null || a < 1 || a > MAX_WITHDRAW) return bad(c, "amount must be between 1 and 5000");
+    const account = String(b.account_number ?? "");
+    if (accountError("NGN", account)) return bad(c, "invalid account details");
+    const banks = await ngnBanks();
+    const bankCode = banks.length ? String(b.bank_code ?? "") : undefined;
+    if (banks.length && !banks.some((x) => x.code === bankCode)) return bad(c, "pick your bank");
+    if (await ngnLow()) return bad(c, LOW_NOTE);
+    const id = randomUUID();
+    const payoutAccount = normalizeAccount(account);
+    const w: Withdrawal = {
+      id,
+      account: s.sub,
+      status: "incomplete",
+      amountIn: amount,
+      currency: "NGN",
+      payoutAccount,
+      bankCode,
+      memo: randomBytes(12).toString("hex"),
+      interactiveTokenHash: "",
+      interactiveExpires: 0,
+      startedAt: new Date(now()).toISOString(),
+      p2p: { payoutRef: payoutRefFor(id, bankCode, payoutAccount) },
+    };
+    await deps.store.put(w);
+    return c.json({ id, contract: chain.contract, lp: chain.lp, amount, payout_ref: w.p2p!.payoutRef });
+  });
+
+  app.post("/p2p/orders/:id/lock", async (c) => {
+    const w = await ownP2p(c);
+    if (w === null) return bad(c, "authentication required", 403);
+    if (!w) return bad(c, "not found", 404);
+    const { hash } = ((await c.req.json().catch(() => ({}))) ?? {}) as { hash?: unknown };
+    if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) return bad(c, "invalid hash");
+    const locked: Withdrawal = { ...w, status: "pending_user_transfer_start", p2p: { ...w.p2p!, lockTx: hash } };
+    if (!(await deps.store.claim(locked, "incomplete"))) return bad(c, "order already locked");
+    return c.json(p2pView(locked));
+  });
+
+  app.get("/p2p/orders/:id", async (c) => {
+    const w = await ownP2p(c);
+    if (w === null) return bad(c, "authentication required", 403);
+    if (!w || !chain) return bad(c, "not found", 404);
+    try {
+      return c.json(p2pView(await settleP2p(w, { store: deps.store, rail, chain, now })));
+    } catch (e) {
+      console.error(`p2p read ${w.id} failed: ${(e as Error).message}`);
+      return c.json(p2pView(w));
+    }
   });
 
   app.get("/sep24/status/:id", async (c) => {

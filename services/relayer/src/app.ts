@@ -1,6 +1,14 @@
 // Fee relayer: opens sponsored accounts and pays for mint_and_forward. It never holds user funds.
 import { Hono, type Context } from "hono";
-import { Account, FeeBumpTransaction, Keypair, StrKey, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import {
+  Account,
+  BASE_FEE,
+  FeeBumpTransaction,
+  Keypair,
+  StrKey,
+  Transaction,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
 import {
   DOMAIN,
   RateLimiter,
@@ -11,6 +19,9 @@ import {
   SponsorPolicyError,
   buildSponsoredAccountTx,
   checkAttestedMessage,
+  checkEscrowCall,
+  DEFAULT_LIMITS,
+  escrowOp,
   checkSponsoredAccountTx,
   checkSponsoredInvoke,
   checkSponsoredPayment,
@@ -27,7 +38,7 @@ export interface RelayerDeps {
   accountExists(id: string): Promise<boolean>;
   submitClassic(tx: Transaction | FeeBumpTransaction): Promise<string>;
   prepare(tx: Transaction): Promise<Transaction>;
-  sendInvoke(tx: Transaction): Promise<string>;
+  sendInvoke(tx: Transaction | FeeBumpTransaction): Promise<string>;
   getAttestation(sourceDomain: number, txHash: string): Promise<IrisMessage | null>;
   clientId(c: Context): string;
   meter?: Meter;
@@ -37,12 +48,20 @@ export interface RelayerDeps {
   passphrase?: string;
   origins?: string[]; // browser origins allowed to call the relayer
   payees?: string[]; // payout partner accounts users may pay with a sponsored fee
+  escrow?: { contract: string; lps: string[] }; // P2P escrow calls the sponsor pays for
+  /** The user's account with its current sequence, or null if it is not open. */
+  loadAccount?(id: string): Promise<Account | null>;
 }
 
 const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const EVM_HASH = /^0x[0-9a-fA-F]{64}$/;
 const PAYMENT_BASE_FEE = "1000"; // stroops per operation, inner payment plus the bump
 const MAX_PAYMENT_FEE = 200_000;
+const USDC7 = /^\d{1,4}(\.\d{1,7})?$/;
+const units7 = (s: string) => {
+  const [w, f = ""] = s.split(".");
+  return BigInt(w) * 10_000_000n + BigInt(f.padEnd(7, "0"));
+};
 const validHash = (domain: number, h: string) => (domain === DOMAIN.solana ? SOLANA_SIG : EVM_HASH).test(h);
 
 export function createApp(d: RelayerDeps) {
@@ -155,6 +174,80 @@ export function createApp(d: RelayerDeps) {
     bump.sign(d.sponsor);
     try {
       return c.json({ hash: await d.submitClassic(bump) });
+    } catch {
+      return bad(c, "submission failed", 502);
+    }
+  });
+
+  // P2P escrow: the relayer builds and simulates the call, the user signs it, the sponsor fee-bumps it.
+  const escrow = d.escrow && {
+    contract: d.escrow.contract,
+    lps: new Set(d.escrow.lps),
+    sponsor: d.sponsor.publicKey(),
+  };
+  const readEscrowTx = (xdrText: unknown): Transaction | string => {
+    if (typeof xdrText !== "string") return "transaction required";
+    try {
+      const parsed = TransactionBuilder.fromXDR(xdrText, passphrase);
+      return parsed instanceof FeeBumpTransaction ? "fee bumps are not accepted" : parsed;
+    } catch {
+      return "unreadable transaction";
+    }
+  };
+
+  app.post("/v1/escrow/build", async (c) => {
+    if (!escrow || !d.loadAccount) return bad(c, "p2p is not open", 404);
+    if (!builds.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    const b = await body(c);
+    const account = typeof b.account === "string" ? b.account : "";
+    if (!StrKey.isValidEd25519PublicKey(account)) return bad(c, "invalid account");
+    let op: ReturnType<typeof escrowOp>;
+    if (b.fn === "open") {
+      const amount = typeof b.amount === "string" && USDC7.test(b.amount) ? units7(b.amount) : null;
+      const ref = typeof b.payout_ref === "string" && /^[0-9a-f]{64}$/.test(b.payout_ref) ? b.payout_ref : null;
+      if (amount === null || !ref || typeof b.lp !== "string") return bad(c, "invalid order");
+      op = escrowOp(escrow.contract, "open", { user: account, lp: b.lp, amount, payoutRef: Buffer.from(ref, "hex") });
+    } else if (b.fn === "release" || b.fn === "refund") {
+      if (typeof b.order_id !== "string" || !/^\d{1,19}$/.test(b.order_id)) return bad(c, "invalid order_id");
+      op = escrowOp(escrow.contract, b.fn, BigInt(b.order_id));
+    } else return bad(c, "unknown function");
+    const source = await d.loadAccount(account);
+    if (!source) return bad(c, "your Stellar account is not open yet", 404);
+    let prepared: Transaction;
+    try {
+      const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: passphrase })
+        .addOperation(op)
+        .setTimeout(300)
+        .build();
+      prepared = await d.prepare(tx);
+    } catch {
+      return bad(c, "the escrow would refuse this call", 422);
+    }
+    try {
+      checkEscrowCall(prepared, escrow);
+    } catch (e) {
+      return policyError(c, e);
+    }
+    return c.json({ transaction: prepared.toXDR(), network_passphrase: passphrase });
+  });
+
+  app.post("/v1/escrow/submit", async (c) => {
+    if (!escrow) return bad(c, "p2p is not open", 404);
+    const tx = readEscrowTx((await body(c)).transaction);
+    if (typeof tx === "string") return bad(c, tx);
+    let bump: FeeBumpTransaction;
+    try {
+      const { user } = checkEscrowCall(tx, escrow);
+      if (!signedBy(tx, user)) return bad(c, "the user has not signed");
+      bump = TransactionBuilder.buildFeeBumpTransaction(d.sponsor, PAYMENT_BASE_FEE, tx, passphrase);
+      if (Number(bump.fee) > DEFAULT_LIMITS.maxInvokeFeeStroops) return bad(c, "fee over cap");
+      await meter.charge(d.clientId(c), "invoke", Number(bump.fee));
+    } catch (e) {
+      return policyError(c, e);
+    }
+    bump.sign(d.sponsor);
+    try {
+      return c.json({ hash: await d.sendInvoke(bump) });
     } catch {
       return bad(c, "submission failed", 502);
     }

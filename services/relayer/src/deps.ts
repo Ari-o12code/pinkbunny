@@ -45,6 +45,16 @@ export function networkDeps(env: Env, clientId: RelayerDeps["clientId"]): Omit<R
       const m = ((await r.json()) as { messages?: IrisMessage[] }).messages?.[0];
       return m?.status === "complete" && m.attestation && m.attestation !== "PENDING" ? m : null;
     },
+    loadAccount: async (id) => {
+      try {
+        const a = await horizon.loadAccount(id);
+        return new Account(a.accountId(), a.sequenceNumber());
+      } catch (e) {
+        if (e instanceof NotFoundError) return null;
+        throw e;
+      }
+    },
+    escrow: env.ESCROW_CONTRACT ? { contract: env.ESCROW_CONTRACT, lps: list(env.ESCROW_LPS) } : undefined,
     clientId,
     payees: list(env.RELAYER_PAYEES),
     origins: list(env.RELAYER_ALLOWED_ORIGINS ?? "http://localhost:5173"),

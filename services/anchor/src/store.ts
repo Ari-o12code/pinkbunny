@@ -16,6 +16,19 @@ export interface Withdrawal {
   completedAt?: string;
   stellarTxId?: string;
   externalTxId?: string;
+  p2p?: P2pOrder;
+}
+
+export type ChainState = "Locked" | "Paid" | "Released" | "Refunded";
+
+/** A P2P cash-out: the user locks USDC in the escrow, the LP pays the bank and marks the order paid. */
+export interface P2pOrder {
+  payoutRef: string; // sha256 of the payout details, hex
+  lockTx?: string; // hash of the user's open call
+  orderId?: string; // escrow order id
+  deadline?: number; // unix seconds
+  markTx?: string;
+  chain?: ChainState;
 }
 
 export interface Store {
