@@ -382,12 +382,18 @@ ${
 
   // Paystack's Transfer approvals URL: 200 approves, 400 rejects.
   app.post("/paystack/approve", async (c) => {
-    const payload: unknown = await c.req.json().catch(() => null);
+    const raw = await c.req.text();
+    let payload: unknown = null;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      payload = Object.fromEntries(new URLSearchParams(raw));
+    }
     if (await approvesTransfers(deps.store, payload)) {
       console.info("paystack approval approved");
       return c.json({ approved: true });
     }
-    console.warn("paystack approval rejected");
+    console.warn(`paystack approval rejected: ${c.req.header("content-type") ?? "no type"} ${keysOf(payload)}`);
     return bad(c, "transfer not recognised");
   });
 
@@ -497,4 +503,13 @@ ${
   });
 
   return app;
+}
+
+// Field names only, never values, so a rejected approval can be diagnosed without logging bank details.
+function keysOf(v: unknown, depth = 0): string {
+  if (Array.isArray(v)) return `[${v.length}]${v.length ? keysOf(v[0], depth) : ""}`;
+  if (!v || typeof v !== "object" || depth > 2) return typeof v;
+  return `{${Object.entries(v)
+    .map(([k, x]) => `${k}:${keysOf(x, depth + 1)}`)
+    .join(",")}}`;
 }
