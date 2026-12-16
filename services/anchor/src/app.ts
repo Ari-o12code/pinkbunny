@@ -383,7 +383,10 @@ ${
   // Paystack's Transfer approvals URL: 200 approves, 400 rejects.
   app.post("/paystack/approve", async (c) => {
     const payload: unknown = await c.req.json().catch(() => null);
-    if (await approvesTransfers(deps.store, payload)) return c.json({ approved: true });
+    if (await approvesTransfers(deps.store, payload)) {
+      console.info("paystack approval approved");
+      return c.json({ approved: true });
+    }
     console.warn("paystack approval rejected");
     return bad(c, "transfer not recognised");
   });

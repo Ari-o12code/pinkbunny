@@ -121,6 +121,17 @@ async function main() {
   }
   log(`E7 status ${t.status}, payout ref ${t.external_transaction_id?.split("-")[0] ?? "none"}: ${t.message ?? ""}`);
   if (t.status !== "completed") throw new Error("payout did not complete");
+
+  const approve = (reference: string) =>
+    fetch(`https://${SITE}/anchor/paystack/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reference, amount: 5000 }),
+    }).then((r) => r.status);
+  const replayed = await approve(`pinkbunny-${id}`.toLowerCase());
+  const unknown = await approve(`pinkbunny-${crypto.randomUUID()}`);
+  log(`E8 approval check refuses a replayed transfer (${replayed}) and an unknown one (${unknown})`);
+  if (replayed !== 400 || unknown !== 400) throw new Error("approval check accepted a transfer it should refuse");
 }
 
 main().catch((e) => {
