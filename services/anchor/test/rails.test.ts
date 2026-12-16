@@ -131,6 +131,14 @@ describe("Paystack transfer approval", () => {
 
   it("approves a transfer the anchor is paying, for the exact amount", async () => {
     expect(await approvesTransfers(await store(), { reference: `pinkbunny-${id}`, amount })).toBe(true);
+    const event = {
+      event: "transfer.approval",
+      data: {
+        integration: 1,
+        transfers: [{ amount, currency: "NGN", reference: `pinkbunny-${id}`, status: "pending" }],
+      },
+    };
+    expect(await approvesTransfers(await store(), event)).toBe(true);
     expect(await approvesTransfers(await store(), { transfers: [{ reference: `pinkbunny-${id}`, amount }] })).toBe(
       true,
     );

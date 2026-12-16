@@ -53,11 +53,12 @@ const APPROVAL_WINDOW_MS = 10 * 60_000;
 
 /**
  * Paystack transfer approval: every transfer in the payload must be one this anchor is paying or just paid,
- * for the exact amount. Paystack posts the payload it was sent; a bulk payload carries a transfers list.
+ * for the exact amount. Paystack posts an event whose data.transfers lists the transfers it is about to send.
  */
 export async function approvesTransfers(store: Store, payload: unknown, now = Date.now()): Promise<boolean> {
-  const body = payload as { transfers?: unknown };
-  const items = Array.isArray(body?.transfers) ? body.transfers : [payload];
+  const body = payload as { transfers?: unknown; data?: { transfers?: unknown } };
+  const list = body?.data?.transfers ?? body?.transfers;
+  const items = Array.isArray(list) ? list : [payload];
   if (items.length === 0 || items.length > 50) return false;
   for (const item of items) {
     const { reference: ref, amount } = (item ?? {}) as { reference?: unknown; amount?: unknown };
