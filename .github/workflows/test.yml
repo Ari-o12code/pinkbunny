@@ -38,6 +38,8 @@ jobs:
           path: ~/.cargo/bin/stellar
           key: stellar-cli-30.0.1
       - if: steps.cli.outputs.cache-hit != 'true'
-        run: cargo install --locked stellar-cli --version 30.0.1
+        run: |
+          sudo apt-get update && sudo apt-get install -y libdbus-1-dev libudev-dev pkg-config
+          cargo install --locked stellar-cli --version 30.0.1
       - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
       - run: rustup target add wasm32v1-none && stellar contract build
