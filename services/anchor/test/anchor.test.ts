@@ -4,6 +4,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { createApp, type Signer } from "../src/app.js";
 import { signJwt, verifyJwt } from "../src/jwt.js";
 import { processPayment } from "../src/payout.js";
+import { toIncoming } from "../src/watch.js";
 import { MemoryStore } from "../src/store.js";
 
 const BASE = "https://anchor.test";
@@ -238,5 +239,31 @@ describe("SEP-24 withdraw", () => {
       );
       expect((await store.get(id))!.status).toBe("error");
     }
+  });
+});
+
+describe("payment watcher", () => {
+  const base = {
+    type: "payment",
+    transaction_successful: true,
+    transaction_hash: "ab".repeat(32),
+    from: Keypair.random().publicKey(),
+    to: dist,
+    asset_code: "USDC",
+    asset_issuer: STELLAR.usdcIssuer,
+    amount: "10.0000000",
+    transaction_attr: { memo: "m1", memo_type: "text" },
+  };
+
+  it("maps a plain payment with its memo", () => {
+    expect(toIncoming(base)).toMatchObject({ to: dist, amount: "10.0000000", memo: "m1", memoType: "text" });
+  });
+
+  it.each([
+    ["path payment", { type: "path_payment_strict_receive" }],
+    ["failed tx", { transaction_successful: false }],
+    ["native asset", { asset_code: undefined, asset_issuer: undefined, asset_type: "native" }],
+  ])("ignores a %s", (_, patch) => {
+    expect(toIncoming({ ...base, ...patch })).toBeNull();
   });
 });
