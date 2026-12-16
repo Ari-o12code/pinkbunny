@@ -2,7 +2,7 @@
 import { Asset, BASE_FEE, Horizon, Keypair, Memo, TransactionBuilder } from "@stellar/stellar-sdk";
 import { STELLAR, testnetUsdc, verifyStellarPayment, xlmToUsdcOp } from "@cashout/core";
 
-const MERCHANT = process.env.MERCHANT?.trim() || "GD7SNYA5ILTP3GGGQ5JPBGHZBEVMRYQ5IB7O7LGYZCSO7AK7AYHYPVD6";
+const MERCHANT = process.env.MERCHANT?.trim() || "GDLZVWGAMXWYMJVFT3EGGYZN7M6WOL5GGTENEX64DUKY4GRAVQDA6QYO";
 const AMOUNT = process.env.AMOUNT?.trim() || "1";
 // A Solana devnet checkout that the CCTP forwarder minted and passed on to the demo shop.
 const BRIDGED = {
