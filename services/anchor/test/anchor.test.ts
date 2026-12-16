@@ -272,6 +272,7 @@ describe("bank payout rail", () => {
     const { url, id } = (await (await start(app, token)).json()) as { url: string; id: string };
     const path = url.replace(BASE, "");
     expect(await (await app.request(path)).text()).toContain("Test Bank");
+    expect(await (await app.request(path)).text()).toContain("account 1000000001");
     const post = (body: Record<string, string>) =>
       app.request(path, {
         method: "POST",

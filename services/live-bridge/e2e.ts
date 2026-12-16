@@ -14,6 +14,9 @@ import {
 
 const SITE = process.env.SITE?.trim() || "pinkbunny-psi.vercel.app";
 const AMOUNT = process.env.AMOUNT?.trim() || "2";
+// Paystack's documented test recipient: Zenith Bank.
+const TEST_BANK = "057";
+const TEST_ACCOUNT = "1000000001";
 const RELAYER = `https://${SITE}/relayer`;
 const horizon = new Horizon.Server(STELLAR.horizon);
 const log = (s: string) => console.log(`[e2e] ${s}`);
@@ -76,13 +79,14 @@ async function main() {
     asset: "USDC",
     account: user.publicKey(),
     amount: AMOUNT,
-    extra: { destination_asset: "iso4217:NGN", bank_account_number: "0123456789" },
+    extra: { destination_asset: "iso4217:NGN", bank_account_number: TEST_ACCOUNT },
   });
   const { id, url } = start.body as { id?: string; url?: string };
   if (start.status !== 200 || !id || !url) throw new Error(`withdraw start ${start.status}`);
   const page = await (await fetch(url)).text();
-  const bank = /name="bank_code"[\s\S]*?<option value="([^"]+)"/.exec(page)?.[1];
-  const form = new URLSearchParams({ amount: AMOUNT, currency: "NGN", payout_account: "0123456789" });
+  const banks = [...page.matchAll(/<option value="(\d+)"/g)].map((m) => m[1]);
+  const bank = banks.includes(TEST_BANK) ? TEST_BANK : banks[0];
+  const form = new URLSearchParams({ amount: AMOUNT, currency: "NGN", payout_account: TEST_ACCOUNT });
   if (bank) form.set("bank_code", bank);
   const sent = await fetch(url, {
     method: "POST",
@@ -90,7 +94,9 @@ async function main() {
     body: form.toString(),
   });
   if (sent.status !== 200) throw new Error(`payout form ${sent.status}`);
-  log(`E5 payout form accepted${bank ? ", with a Paystack bank" : ", no bank list (simulated payout)"}`);
+  log(
+    `E5 payout form accepted${bank ? `, bank ${bank} of ${banks.length} listed` : ", no bank list (simulated payout)"}`,
+  );
 
   let t = await sep24Transaction(toml, token, id);
   if (t.status !== "pending_user_transfer_start") throw new Error(`unexpected status ${t.status}`);

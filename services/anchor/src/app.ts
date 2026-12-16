@@ -7,7 +7,7 @@ import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/p
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
 import { TEST_RATES } from "@cashout/core/src/testRates";
-import { FEE_BPS, simulatedRail, type Bank, type Rail } from "./rails.js";
+import { FEE_BPS, PAYSTACK_TEST_ACCOUNT, simulatedRail, type Bank, type Rail } from "./rails.js";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface AnchorConfig {
@@ -313,7 +313,11 @@ ${
           (b) =>
             `<option value="${esc(b.code)}"${(values.bank_code ?? w.bankCode) === b.code ? " selected" : ""}>${esc(b.name)}</option>`,
         )
-        .join("")}</select></label><br><br>`
+        .join("")}</select></label>${
+        rail.sandbox("NGN")
+          ? `<br><small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}.</small>`
+          : ""
+      }<br><br>`
     : ""
 }<label>Account or mobile number<br><input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required></label>
 <p><small>${hints}</small></p>

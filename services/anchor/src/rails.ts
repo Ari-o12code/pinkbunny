@@ -19,6 +19,9 @@ export interface Rail {
 
 export const FEE_BPS = 50;
 
+/** Paystack documents this Zenith Bank account for test transfer recipients. */
+export const PAYSTACK_TEST_ACCOUNT = { bankCode: "057", account: "1000000001" };
+
 /** Payout in minor units (kobo, pesewas, kuruş) after the fee, at the placeholder test rate. */
 export function amountOutMinor(amountIn: string, currency: string): number {
   const a = Number(amountIn);
