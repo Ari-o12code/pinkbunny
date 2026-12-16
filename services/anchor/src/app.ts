@@ -6,7 +6,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
-import { TEST_RATES } from "@cashout/core/src/testRates";
+import { TEST_PAYOUT_CAP, TEST_RATES } from "@cashout/core/src/testRates";
 import {
   approvesTransfers,
   FEE_BPS,
@@ -327,7 +327,7 @@ ${
         )
         .join("")}</select></label>${
         rail.sandbox("NGN")
-          ? `<br><small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at 10 NGN.</small>`
+          ? `<br><small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at ${TEST_PAYOUT_CAP.NGN} NGN.</small>`
           : ""
       }<br><br>`
     : ""
