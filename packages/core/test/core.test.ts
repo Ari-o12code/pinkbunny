@@ -229,6 +229,8 @@ describe("attested message check and mint_and_forward", () => {
     expect(g.claim(key)).toBe(true);
     expect(g.claim(key)).toBe(false);
     expect(new ReplayGuard(store).claim(key)).toBe(false);
+    g.release(key);
+    expect(g.claim(key)).toBe(true);
     expect(g.claim(checkAttestedMessage(msg({ nonce: new Uint8Array(32).fill(8) }), { recipient: user }).key)).toBe(
       true,
     );

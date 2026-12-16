@@ -8,6 +8,7 @@ import {
   SponsorMeter,
   SponsorPolicyError,
   STELLAR,
+  signedBy,
   testnetUsdc,
 } from "../src/index.js";
 
@@ -50,12 +51,20 @@ describe("sponsor signing policy", () => {
     expect(() => checkSponsoredInvoke(build([other]))).toThrow("only mint_and_forward");
     expect(() => checkSponsoredInvoke(build(opening()))).toThrow("unexpected operations");
   });
+
+  it("caps the contract call fee separately", () => {
+    expect(() => checkSponsoredInvoke(build([mintAndForwardOp("ab", "cd")], "50000000"))).not.toThrow();
+    expect(() => checkSponsoredInvoke(build([mintAndForwardOp("ab", "cd")], "50000001"))).toThrow("fee over cap");
+  });
 });
 
 describe("sponsor meter", () => {
   it("limits each client per hour and resets after an hour", () => {
     let t = Date.parse("2026-12-16T10:00:00Z");
-    const m = new SponsorMeter({ maxFeeStroops: 1000, dailyBudgetStroops: 1e12, perClientPerHour: 2 }, () => t);
+    const m = new SponsorMeter(
+      { maxFeeStroops: 1000, maxInvokeFeeStroops: 1000, dailyBudgetStroops: 1e12, perClientPerHour: 2 },
+      () => t,
+    );
     m.charge("a", "invoke", 100);
     m.charge("a", "invoke", 100);
     expect(() => m.charge("a", "invoke", 100)).toThrow("rate limited");
@@ -66,11 +75,25 @@ describe("sponsor meter", () => {
 
   it("stops at the daily budget and resets the next day", () => {
     let t = Date.parse("2026-12-16T23:00:00Z");
-    const m = new SponsorMeter({ maxFeeStroops: 1000, dailyBudgetStroops: 25_000_000, perClientPerHour: 99 }, () => t);
+    const m = new SponsorMeter(
+      { maxFeeStroops: 1000, maxInvokeFeeStroops: 1000, dailyBudgetStroops: 25_000_000, perClientPerHour: 99 },
+      () => t,
+    );
     m.charge("a", "account", 100); // two reserves
     expect(m.spentToday).toBe(20_000_100);
     expect(() => m.charge("b", "account", 100)).toThrow("daily budget spent");
     t += 2 * 3_600_000;
     expect(() => m.charge("b", "account", 100)).not.toThrow();
+  });
+});
+
+describe("signedBy", () => {
+  it("finds a valid signature and ignores a forged one", () => {
+    const k = Keypair.random();
+    const tx = build(opening());
+    expect(signedBy(tx, k.publicKey())).toBe(false);
+    tx.sign(k);
+    expect(signedBy(tx, k.publicKey())).toBe(true);
+    expect(signedBy(tx, Keypair.random().publicKey())).toBe(false);
   });
 });

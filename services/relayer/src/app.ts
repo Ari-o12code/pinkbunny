@@ -1,0 +1,155 @@
+// Fee relayer: opens sponsored accounts and pays for mint_and_forward. It never holds user funds.
+import { Hono, type Context } from "hono";
+import { Account, FeeBumpTransaction, Keypair, StrKey, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import {
+  DOMAIN,
+  RateLimiter,
+  ReplayGuard,
+  SOURCES,
+  STELLAR,
+  SponsorMeter,
+  SponsorPolicyError,
+  buildSponsoredAccountTx,
+  checkAttestedMessage,
+  checkSponsoredAccountTx,
+  checkSponsoredInvoke,
+  mintAndForwardOp,
+  signedBy,
+  type IrisMessage,
+} from "@cashout/core";
+
+export interface RelayerDeps {
+  sponsor: Keypair;
+  loadSponsor(): Promise<Account>;
+  accountExists(id: string): Promise<boolean>;
+  submitClassic(tx: Transaction): Promise<string>;
+  prepare(tx: Transaction): Promise<Transaction>;
+  sendInvoke(tx: Transaction): Promise<string>;
+  getAttestation(sourceDomain: number, txHash: string): Promise<IrisMessage | null>;
+  clientId(c: Context): string;
+  meter?: SponsorMeter;
+  replay?: ReplayGuard;
+  minAmount?: bigint; // USDC base units, 6 decimals
+  maxAmount?: bigint;
+  passphrase?: string;
+}
+
+const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+const EVM_HASH = /^0x[0-9a-fA-F]{64}$/;
+const validHash = (domain: number, h: string) => (domain === DOMAIN.solana ? SOLANA_SIG : EVM_HASH).test(h);
+
+export function createApp(d: RelayerDeps) {
+  const app = new Hono();
+  const passphrase = d.passphrase ?? STELLAR.passphrase;
+  const meter = d.meter ?? new SponsorMeter();
+  const replay = d.replay ?? new ReplayGuard();
+  const minAmount = d.minAmount ?? 1_000_000n;
+  const maxAmount = d.maxAmount ?? 5_000_000_000n;
+  const builds = new RateLimiter(10, 60_000);
+  const lookups = new RateLimiter(60, 60_000);
+
+  const bad = (c: Context, error: string, status: 400 | 404 | 409 | 422 | 429 | 502 = 400) => c.json({ error }, status);
+  const body = async (c: Context) => ((await c.req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
+  const policyError = (c: Context, e: unknown) => {
+    if (!(e instanceof SponsorPolicyError)) throw e;
+    const limited = e.message === "rate limited" || e.message === "daily budget spent";
+    return bad(c, e.message, limited ? 429 : 400);
+  };
+
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Cache-Control", "no-store");
+  });
+
+  // Step 1: the relayer builds the opening transaction. The user signs it on their device.
+  app.post("/v1/accounts", async (c) => {
+    if (!builds.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    const { account } = await body(c);
+    if (typeof account !== "string" || !StrKey.isValidEd25519PublicKey(account)) return bad(c, "invalid account");
+    if (await d.accountExists(account)) return bad(c, "account already exists", 409);
+    const tx = buildSponsoredAccountTx({ sponsor: await d.loadSponsor(), newAccount: account, passphrase });
+    return c.json({ transaction: tx.toXDR(), network_passphrase: passphrase });
+  });
+
+  // Step 2: the signed transaction comes back. The sponsor signs only the exact opening shape.
+  app.post("/v1/accounts/submit", async (c) => {
+    const { transaction } = await body(c);
+    if (typeof transaction !== "string") return bad(c, "transaction required");
+    let tx: Transaction;
+    try {
+      const parsed = TransactionBuilder.fromXDR(transaction, passphrase);
+      if (parsed instanceof FeeBumpTransaction) return bad(c, "fee bumps are not accepted");
+      tx = parsed;
+    } catch {
+      return bad(c, "unreadable transaction");
+    }
+    let user: string;
+    try {
+      user = checkSponsoredAccountTx(tx, d.sponsor.publicKey());
+    } catch (e) {
+      return policyError(c, e);
+    }
+    if (!signedBy(tx, user)) return bad(c, "the new account has not signed");
+    try {
+      meter.charge(d.clientId(c), "account", Number(tx.fee));
+    } catch (e) {
+      return policyError(c, e);
+    }
+    tx.sign(d.sponsor);
+    try {
+      return c.json({ hash: await d.submitClassic(tx), account: user });
+    } catch {
+      return bad(c, "submission failed", 502);
+    }
+  });
+
+  // Mint: the relayer reads the attested message from Circle itself and checks it before paying.
+  app.post("/v1/mints", async (c) => {
+    if (!lookups.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    const b = await body(c);
+    const sourceDomain = Number(b.source_domain);
+    const txHash = typeof b.tx_hash === "string" ? b.tx_hash : "";
+    const recipient = typeof b.recipient === "string" ? b.recipient : "";
+    if (!SOURCES[sourceDomain]) return bad(c, "unsupported source domain");
+    if (!validHash(sourceDomain, txHash)) return bad(c, "invalid tx_hash");
+    if (!StrKey.isValidEd25519PublicKey(recipient)) return bad(c, "invalid recipient");
+
+    let att: IrisMessage | null;
+    try {
+      att = await d.getAttestation(sourceDomain, txHash);
+    } catch {
+      return bad(c, "attestation service unavailable", 502);
+    }
+    if (!att) return c.json({ status: "pending" }, 202);
+
+    let check: ReturnType<typeof checkAttestedMessage>;
+    try {
+      check = checkAttestedMessage(att.message, { recipient, sourceDomain, maxAmount });
+    } catch {
+      return bad(c, "unreadable message", 422);
+    }
+    if (!check.ok) return c.json({ error: "message refused", problems: check.problems }, 422);
+    if (check.parsed.burn.amount < minAmount) return bad(c, "amount under minimum", 422);
+    if (!replay.claim(check.key)) return bad(c, "already relayed", 409);
+
+    try {
+      const tx = new TransactionBuilder(await d.loadSponsor(), { fee: "100", networkPassphrase: passphrase })
+        .addOperation(mintAndForwardOp(att.message, att.attestation))
+        .setTimeout(120)
+        .build();
+      const prepared = await d.prepare(tx);
+      checkSponsoredInvoke(prepared);
+      meter.charge(d.clientId(c), "invoke", Number(prepared.fee));
+      prepared.sign(d.sponsor);
+      const hash = await d.sendInvoke(prepared);
+      return c.json({ status: "submitted", hash, amount: check.netAmount.toString() });
+    } catch (e) {
+      replay.release(check.key);
+      if (e instanceof SponsorPolicyError) return policyError(c, e);
+      return bad(c, "mint submission failed", 502);
+    }
+  });
+
+  return app;
+}

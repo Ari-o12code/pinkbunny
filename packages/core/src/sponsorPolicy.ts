@@ -17,13 +17,15 @@ interface InvokeContract {
 export class SponsorPolicyError extends Error {}
 
 export interface SponsorLimits {
-  maxFeeStroops: number; // per transaction
+  maxFeeStroops: number; // per classic transaction
+  maxInvokeFeeStroops: number; // per contract call, resource fee included
   dailyBudgetStroops: number; // fees plus reserves, all users
   perClientPerHour: number;
 }
 
 export const DEFAULT_LIMITS: SponsorLimits = {
   maxFeeStroops: 200_000, // 0.02 XLM
+  maxInvokeFeeStroops: 50_000_000, // 5 XLM
   dailyBudgetStroops: 2_000_000_000, // 200 XLM
   perClientPerHour: 5,
 };
@@ -63,7 +65,7 @@ export function checkSponsoredAccountTx(tx: Transaction, sponsor: string, limits
 
 /** Fee-bump of a user's mint_and_forward call: the only other thing the sponsor pays for. */
 export function checkSponsoredInvoke(tx: Transaction, limits = DEFAULT_LIMITS) {
-  if (Number(tx.fee) > limits.maxFeeStroops) fail("fee over cap");
+  if (Number(tx.fee) > limits.maxInvokeFeeStroops) fail("fee over cap");
   const ops: Op[] = tx.operations;
   const op = ops[0];
   if (ops.length !== 1 || op.type !== "invokeHostFunction") return fail("unexpected operations");

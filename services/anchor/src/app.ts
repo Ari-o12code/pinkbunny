@@ -5,7 +5,7 @@ import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
 import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
-import { RateLimiter } from "./rateLimit.js";
+import { RateLimiter } from "@cashout/core/src/rateLimit";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface AnchorConfig {

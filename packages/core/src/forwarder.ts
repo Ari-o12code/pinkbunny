@@ -73,13 +73,18 @@ export const messageKey = (m: ParsedMessage) => `${m.sourceDomain}:${toHex(m.non
  */
 export class ReplayGuard {
   private readonly seen = new Set<string>();
-  constructor(private readonly store?: { has(k: string): boolean; add(k: string): void }) {}
+  constructor(private readonly store?: { has(k: string): boolean; add(k: string): void; delete?(k: string): void }) {}
   /** True the first time a key is claimed, false after. */
   claim(key: string): boolean {
     if (this.seen.has(key) || this.store?.has(key)) return false;
     this.seen.add(key);
     this.store?.add(key);
     return true;
+  }
+  /** Frees a key whose mint was never sent, so the user can retry. */
+  release(key: string) {
+    this.seen.delete(key);
+    this.store?.delete?.(key);
   }
 }
 
