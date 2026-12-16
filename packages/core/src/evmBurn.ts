@@ -26,7 +26,7 @@ const hex = (b: Uint8Array): Hex => `0x${toHex(b)}`;
 export function buildEvmBurn({ chain, amount, recipient, maxFee = 0n }: EvmBurnInput): [EvmCall, EvmCall] {
   const c = EVM[chain];
   const fwd = hex(contractToBytes32(STELLAR.cctpForwarder));
-  const approve = encodeFunctionData({ abi: EVM_ABI, functionName: "approve", args: [c.tokenMessengerV2, amount] });
+  const approve = encodeFunctionData({ abi: EVM_ABI, functionName: "approve", args: [c.messengerV2, amount] });
   const burn = encodeFunctionData({
     abi: EVM_ABI,
     functionName: "depositForBurnWithHook",
@@ -43,7 +43,7 @@ export function buildEvmBurn({ chain, amount, recipient, maxFee = 0n }: EvmBurnI
   });
   return [
     { to: c.usdc, data: approve },
-    { to: c.tokenMessengerV2, data: burn },
+    { to: c.messengerV2, data: burn },
   ];
 }
 
@@ -55,7 +55,7 @@ export function guardEvmBurn(chain: EvmChain, call: EvmCall, expectedRecipient: 
     throw new EvmBurnGuardError(m);
   };
   const c = EVM[chain];
-  if (getAddress(call.to) !== getAddress(c.tokenMessengerV2)) fail("wrong contract");
+  if (getAddress(call.to) !== getAddress(c.messengerV2)) fail("wrong contract");
   const { functionName, args } = decodeFunctionData({ abi: EVM_ABI, data: call.data });
   if (functionName !== "depositForBurnWithHook") fail("not a depositForBurnWithHook call");
   const [amount, domain, mintRecipient, burnToken, destinationCaller, maxFee, , hookData] = args as readonly [

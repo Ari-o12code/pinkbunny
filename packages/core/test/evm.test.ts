@@ -22,11 +22,8 @@ describe("EVM burn", () => {
   it.each(["baseSepolia", "ethereumSepolia"] as const)("builds approve then burn on %s", (chain) => {
     const [approve, burn] = buildEvmBurn({ chain, amount, recipient: user });
     expect(approve.to).toBe(EVM[chain].usdc);
-    expect(decodeFunctionData({ abi: EVM_ABI, data: approve.data }).args).toEqual([
-      EVM[chain].tokenMessengerV2,
-      amount,
-    ]);
-    expect(burn.to).toBe(EVM[chain].tokenMessengerV2);
+    expect(decodeFunctionData({ abi: EVM_ABI, data: approve.data }).args).toEqual([EVM[chain].messengerV2, amount]);
+    expect(burn.to).toBe(EVM[chain].messengerV2);
     const { args } = decodeFunctionData({ abi: EVM_ABI, data: burn.data });
     expect(args?.slice(0, 6)).toEqual([amount, DOMAIN.stellar, fwd, EVM[chain].usdc, fwd, 0n]);
     expect(() => guardEvmBurn(chain, burn, user)).not.toThrow();

@@ -28,7 +28,7 @@ export const STELLAR = {
 
 // CCTP V2 contracts share one address on every EVM testnet.
 const EVM_CCTP = {
-  tokenMessengerV2: "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
+  messengerV2: "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
   messageTransmitterV2: "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
 } as const;
 
