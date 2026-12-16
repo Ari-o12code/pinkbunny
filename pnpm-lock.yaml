@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  jayson>uuid: ^11.1.1
+
 importers:
 
   .:
@@ -53,7 +56,7 @@ importers:
         version: 17.5.0
       viem:
         specifier: ^2.58.13
-        version: 2.58.13(bufferutil@4.2.0)(typescript@7.0.2)
+        version: 2.58.13(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0)
     devDependencies:
       '@types/node':
         specifier: ^26.6.12
@@ -1259,13 +1262,12 @@ packages:
     resolution: {integrity: sha512-+VqK0s7hdUuvL95ExzfqCqvsuA2A+3KzNYibPeeDnGU9L5onk8CY5/H30kCHLpVMzEh6HV9Dv8uw+E+Mz4X/dA==}
     engines: {node: '>=6.14.2'}
 
-  uuid@14.0.3:
-    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
+  uuid@11.1.1:
+    resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
     hasBin: true
 
-  uuid@8.3.2:
-    resolution: {integrity: sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+  uuid@14.0.3:
+    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
     hasBin: true
 
   viem@2.58.13:
@@ -2076,9 +2078,9 @@ snapshots:
     dependencies:
       ws: 7.5.15(bufferutil@4.2.0)(utf-8-validate@6.1.0)
 
-  isows@1.0.7(ws@8.23.1(bufferutil@4.2.0)):
+  isows@1.0.7(ws@8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0)):
     dependencies:
-      ws: 8.23.1(bufferutil@4.2.0)
+      ws: 8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0)
 
   jayson@4.3.0(bufferutil@4.2.0)(utf-8-validate@6.1.0):
     dependencies:
@@ -2092,7 +2094,7 @@ snapshots:
       isomorphic-ws: 4.0.1(ws@7.5.15(bufferutil@4.2.0))
       json-stringify-safe: 5.0.1
       stream-json: 1.9.1
-      uuid: 8.3.2
+      uuid: 11.1.1
       ws: 7.5.15(bufferutil@4.2.0)(utf-8-validate@6.1.0)
     transitivePeerDependencies:
       - bufferutil
@@ -2340,20 +2342,20 @@ snapshots:
       node-gyp-build: 4.8.4
     optional: true
 
+  uuid@11.1.1: {}
+
   uuid@14.0.3: {}
 
-  uuid@8.3.2: {}
-
-  viem@2.58.13(bufferutil@4.2.0)(typescript@7.0.2):
+  viem@2.58.13(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.2)
-      isows: 1.0.7(ws@8.23.1(bufferutil@4.2.0))
+      isows: 1.0.7(ws@8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0))
       ox: 0.16.4(typescript@7.0.2)
-      ws: 8.23.1(bufferutil@4.2.0)
+      ws: 8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0)
     optionalDependencies:
       typescript: 7.0.2
     transitivePeerDependencies:
@@ -2411,9 +2413,10 @@ snapshots:
       bufferutil: 4.2.0
       utf-8-validate: 6.1.0
 
-  ws@8.23.1(bufferutil@4.2.0):
+  ws@8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0):
     optionalDependencies:
       bufferutil: 4.2.0
+      utf-8-validate: 6.1.0
 
   ws@8.23.3(bufferutil@4.2.0)(utf-8-validate@6.1.0):
     optionalDependencies:
