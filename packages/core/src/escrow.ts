@@ -68,7 +68,7 @@ export function checkEscrowCall(
   q: { contract: string; lps: ReadonlySet<string>; sponsor: string },
   limits = DEFAULT_LIMITS,
 ): EscrowCall {
-  if (Number(tx.fee) > limits.maxInvokeFeeStroops) fail("fee over cap");
+  if (Number(tx.fee) > limits.maxInvokeFeeStroops) fail(`fee over cap (${tx.fee} stroops)`);
   const ops = tx.operations as unknown as ParsedInvoke[];
   const op = ops[0];
   if (ops.length !== 1 || op.type !== "invokeHostFunction") return fail("unexpected operations");

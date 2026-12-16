@@ -236,7 +236,7 @@ export function createApp(d: RelayerDeps) {
       const { user } = checkEscrowCall(tx, escrow);
       if (!signedBy(tx, user)) return bad(c, "the user has not signed");
       bump = TransactionBuilder.buildFeeBumpTransaction(d.sponsor, PAYMENT_BASE_FEE, tx, passphrase);
-      if (Number(bump.fee) > DEFAULT_LIMITS.maxInvokeFeeStroops) return bad(c, "fee over cap");
+      if (Number(bump.fee) > DEFAULT_LIMITS.maxInvokeFeeStroops) return bad(c, `fee over cap (${bump.fee} stroops)`);
       await meter.charge(d.clientId(c), "invoke", Number(bump.fee));
     } catch (e) {
       return policyError(c, e);
