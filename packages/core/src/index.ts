@@ -8,3 +8,4 @@ export * from "./cctpMessage.js";
 export * from "./sponsor.js";
 export * from "./iris.js";
 export * from "./forwarder.js";
+export * from "./evmBurn.js";

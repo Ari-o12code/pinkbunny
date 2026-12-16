@@ -1,7 +1,7 @@
 // Testnet and devnet only. All values are public addresses.
 import { Networks } from "@stellar/stellar-sdk";
 
-export const DOMAIN = { solana: 5, stellar: 27, baseSepolia: 6 } as const;
+export const DOMAIN = { ethereumSepolia: 0, solana: 5, baseSepolia: 6, stellar: 27 } as const;
 
 // Every string below is a public program, contract or account address, not a secret.
 export const SOLANA = {
@@ -25,6 +25,29 @@ export const STELLAR = {
   // Classic issuer; Asset.contractId(TESTNET) of USDC:this issuer == usdcContract (unit-tested).
   usdcIssuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
 } as const;
+
+// CCTP V2 contracts share one address on every EVM testnet.
+const EVM_CCTP = {
+  tokenMessengerV2: "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
+  messageTransmitterV2: "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
+} as const;
+
+export const EVM = {
+  baseSepolia: {
+    ...EVM_CCTP,
+    chainId: 84532,
+    domain: DOMAIN.baseSepolia,
+    usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  },
+  ethereumSepolia: {
+    ...EVM_CCTP,
+    chainId: 11155111,
+    domain: DOMAIN.ethereumSepolia,
+    usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+  },
+} as const;
+
+export type EvmChain = keyof typeof EVM;
 
 export const IRIS_SANDBOX = "https://iris-api-sandbox.circle.com";
 
