@@ -56,8 +56,8 @@ export default function App() {
         <section className="hero">
           <h1>{TAGLINE}</h1>
           <p>
-            Send from Solana, Base, Ethereum or Stellar, pick where the money lands, confirm once. No Stellar wallet
-            needed.
+            Send USDC from Solana, Base or Ethereum, or USDC and XLM from a Stellar wallet. Pick your bank or mobile
+            money account and confirm once. You don't need a Stellar wallet to start.
           </p>
           <Illustration />
         </section>
