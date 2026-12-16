@@ -208,6 +208,9 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             {(preset.lock ? [route] : ROUTES).map((r) => (
               <label key={r.id} className={`route ${r.id === routeId ? "on" : ""}`}>
                 <input type="radio" name="route" checked={r.id === routeId} onChange={() => setRouteId(r.id)} />
+                <span className="badge" aria-hidden>
+                  {SYMBOL[r.currency] ?? r.currency.slice(0, 1)}
+                </span>
                 <span>
                   <b>{r.label}</b>
                   <small>
@@ -342,15 +345,15 @@ function Quote({
 }) {
   return (
     <div className="quote">
-      <span>Fee {fee} USDC</span>
-      <span>
-        They receive about{" "}
-        <b>
-          {fmt(receive)} {currency}
-        </b>{" "}
-        <small>{capped ? "(test payouts are capped)" : "(placeholder rate)"}</small>
-      </span>
+      <span>Fee</span>
+      <span>{fee} USDC</span>
+      <span>They receive about</span>
+      <b>
+        {fmt(receive)} {currency}
+      </b>
+      <small>{capped ? "Test payouts are capped." : "Placeholder rate for testnet."}</small>
     </div>
   );
 }
+const SYMBOL: Record<string, string> = { NGN: "₦", GHS: "₵", TRY: "₺", USD: "$" };
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });

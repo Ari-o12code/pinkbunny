@@ -66,6 +66,67 @@ h1 {
   color: var(--white);
   border-radius: 24px;
   padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+.how {
+  list-style: none;
+  counter-reset: how;
+  padding: 0;
+  margin: auto 0 0;
+  padding-top: 24px;
+  display: grid;
+  gap: 12px;
+}
+.how li {
+  counter-increment: how;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 500;
+}
+.how li::before {
+  content: counter(how);
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--white);
+  font-weight: 700;
+  font-size: 14px;
+}
+h2 {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  margin: 0 0 16px;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+.foot nav {
+  display: flex;
+  gap: 20px;
+}
+.foot a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 2px solid var(--pink-500);
+}
+.foot a:hover {
+  color: var(--pink-600);
 }
 .hero p {
   color: var(--pink-100);
@@ -140,6 +201,7 @@ legend {
   margin-bottom: 8px;
 }
 .route {
+  position: relative;
   display: flex;
   gap: 10px;
   align-items: center;
@@ -155,7 +217,32 @@ legend {
   background: var(--pink-100);
 }
 .route input {
-  accent-color: var(--pink-500);
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.route:hover {
+  border-color: var(--pink-500);
+}
+.route:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.badge {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--pink-100);
+  color: var(--pink-600);
+  font-weight: 700;
+  font-size: 17px;
+}
+.route.on .badge {
+  background: var(--pink-500);
+  color: var(--white);
 }
 .route b {
   display: block;
@@ -164,15 +251,24 @@ legend {
   color: var(--muted);
 }
 .quote {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
   background: var(--pink-100);
   border-radius: 12px;
-  padding: 12px;
+  padding: 14px;
   margin-bottom: 16px;
   font-size: 14px;
+}
+.quote > :nth-child(even) {
+  text-align: right;
+}
+.quote b {
+  font-size: 18px;
+}
+.quote small {
+  grid-column: 1 / -1;
+  color: var(--muted);
 }
 button {
   width: 100%;
@@ -251,6 +347,11 @@ dd {
 .chips {
   display: flex;
   gap: 8px;
+}
+.chip:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .chip {
   width: auto;
