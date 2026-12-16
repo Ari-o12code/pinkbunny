@@ -1,6 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import { hostedEnv } from "../src/config";
+import { HOSTED_ESCROW, hostedEnv } from "../src/config";
 
 const master = "a".repeat(40);
 
@@ -14,6 +14,13 @@ describe("hostedEnv", () => {
     expect(a.ANCHOR_DISTRIBUTION_ACCOUNT).toBe(Keypair.fromSecret(a.ANCHOR_DISTRIBUTION_SECRET!).publicKey());
     expect(a.RELAYER_PAYEES).toBe(a.ANCHOR_DISTRIBUTION_ACCOUNT);
     expect(a.ANCHOR_JWT_SECRET).toHaveLength(43);
+    expect(a.ESCROW_CONTRACT).toBe(HOSTED_ESCROW);
+    expect(a.ESCROW_LPS).toBe(a.ANCHOR_DISTRIBUTION_ACCOUNT);
+  });
+
+  it("lets an explicit escrow win and opens none without the master secret", () => {
+    expect(hostedEnv({ PINKBUNNY_SECRET: master, ESCROW_CONTRACT: "COTHER" }).ESCROW_CONTRACT).toBe("COTHER");
+    expect(hostedEnv({}).ESCROW_CONTRACT).toBeUndefined();
   });
 
   it("keeps explicit values and fills the domain", () => {
