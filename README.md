@@ -17,16 +17,92 @@ Testnet and devnet only.
 - `services/anchor`: test anchor (SEP-1, SEP-10, SEP-24) for NGN, GHS and TRY withdrawals. NGN payouts go through Paystack test mode. GHS and TRY payouts are simulated.
 - `services/live-bridge`: live bridge run, Solana devnet USDC to a Stellar testnet account.
 
-## Run
+## Live Demo
+
+- Site: https://pinkbunny-psi.vercel.app
+- Widget demo on a sample shop page: https://pinkbunny-psi.vercel.app/widget-demo.html
+- Checkout: https://pinkbunny-psi.vercel.app/checkout.html
+
+Everything runs on Stellar testnet, Solana devnet, Base Sepolia and Ethereum Sepolia. Naira payouts go through Paystack test mode, and GHS and TRY payouts are simulated.
+
+### Contracts and Accounts (Stellar testnet)
+
+| What                                     | ID                                                         |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| P2P escrow (ours)                        | `CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4` |
+| Circle CCTP forwarder                    | `CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ` |
+| Circle TokenMessengerMinter              | `CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP` |
+| USDC asset contract                      | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+| USDC issuer                              | `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` |
+| Anchor distribution account and treasury | `GD7SNYA5ILTP3GGGQ5JPBGHZBEVMRYQ5IB7O7LGYZCSO7AK7AYHYPVD6` |
+| Demo shop, signed for by the treasury    | `GDLZVWGAMXWYMJVFT3EGGYZN7M6WOL5GGTENEX64DUKY4GRAVQDA6QYO` |
+| Fee sponsor                              | `GA7ILIVDTRHXFV73HBIW4TXN74FSAHNBJNUHHFL2EKVBMR7YLZ3XY42G` |
+
+### Sample Transactions
+
+| Flow                                                                                                         | Network         | Hash                                                                                      |
+| ------------------------------------------------------------------------------------------------------------ | --------------- | ----------------------------------------------------------------------------------------- |
+| Solana burn to Stellar                                                                                       | Solana devnet   | `oNSBMKTd9e1Axh4y1P8vhgxa7TxtreaJKJwzXuc26TB7wvhromJtbhxUvatLMLDpq514gVZHKnTmr7Aq2KTYb6g` |
+| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet | `d83c81478c8d12cedd47fa3075fd27bb6803ff5704cac0b6c56fcc81f58c6f51`                        |
+| Bank payout: sponsored USDC payment to the anchor, paid out through Paystack test mode                       | Stellar testnet | `103ca2b23b1fbf0d8ef76def344985fb778f8ea7dad0a4786e0491d3db7c81e9`                        |
+| P2P: LP marks an escrow order paid                                                                           | Stellar testnet | `383b8e3962e4fd263b6993fd767a91522c66843ea16b1fe524f371aa6f89db7d`                        |
+| P2P: user releases the escrow, fee sponsored                                                                 | Stellar testnet | `369ae16cb93a321c07f54ff6b2e126f605c9758fd5df98ad7c64a5e697f936e5`                        |
+| Checkout paid from a Stellar wallet, with the order reference as memo                                        | Stellar testnet | `8bf6853a8d275522ee7aa96a79681f8986d1dde228e861a8ee7aac4091abceaf`                        |
+| Checkout paid from Phantom on Solana devnet, minted to the treasury before the demo shop had its own account | Stellar testnet | `7bed33939194573b4b2b577a9060f1d58c4c51a5cd858d7517484a1b28322e27`                        |
+
+Look up a Stellar hash at `https://stellar.expert/explorer/testnet/tx/<hash>` and the Solana one at `https://explorer.solana.com/tx/<hash>?cluster=devnet`.
+
+## How to Run
+
+You need Node.js 22 or later, pnpm 12 (`corepack enable`) and Rust for the escrow contract tests.
 
 ```
 pnpm install
 packages/core/scripts/fetch-idl.sh   # Circle IDL the tests compare against
-pnpm -r test
+pnpm test
 (cd contracts/escrow && cargo test)
 ```
 
-## Live run (testnet and devnet)
+### Run the Stack Locally
+
+The anchor, the relayer and the site run as three processes. Each reads a git-ignored `.env` next to its `.env.example`.
+
+```
+cp services/anchor/.env.example services/anchor/.env
+cp services/relayer/.env.example services/relayer/.env
+pnpm --filter @cashout/anchor start      # http://localhost:8787
+pnpm --filter @cashout/relayer start     # http://localhost:8788
+pnpm --filter @cashout/web dev           # http://localhost:5173
+```
+
+| Variable                                        | Service | Purpose                                                                       |
+| ----------------------------------------------- | ------- | ----------------------------------------------------------------------------- |
+| `ANCHOR_HOME_DOMAIN`, `ANCHOR_BASE_URL`         | anchor  | Where the anchor serves `stellar.toml`, SEP-10 and SEP-24                     |
+| `ANCHOR_SIGNING_SECRET`                         | anchor  | SEP-10 signing key, a fresh testnet key                                       |
+| `ANCHOR_JWT_SECRET`                             | anchor  | Random string, 32 bytes or more                                               |
+| `ANCHOR_DISTRIBUTION_ACCOUNT`                   | anchor  | Account that receives withdrawals                                             |
+| `PAYSTACK_SECRET_KEY`                           | anchor  | Optional. A Paystack test key (`sk_test_`). Without it, payouts are simulated |
+| `ESCROW_CONTRACT`, `ESCROW_LPS`, `ESCROW_ADMIN` | anchor  | Optional. Turn on the P2P route                                               |
+| `RELAYER_SPONSOR_SECRET`                        | relayer | Testnet key that pays fees. Fund it from friendbot                            |
+| `RELAYER_PAYEES`                                | relayer | Comma-separated accounts users may pay with a sponsored fee                   |
+| `RELAYER_ALLOWED_ORIGINS`                       | relayer | Site origins allowed to call the relayer                                      |
+| `VITE_ANCHOR_DOMAIN`, `VITE_RELAYER_URL`        | web     | Where the site finds the anchor and the relayer                               |
+
+The hosted build on Vercel derives every key from one `PINKBUNNY_SECRET` (see `services/vercel/src/config.ts`) and keeps anchor state in Postgres through `DATABASE_URL`.
+
+### Run the Live Tests
+
+The GitHub Actions workflows run each flow against testnet with throwaway keys, so they need no secrets.
+
+| Workflow                    | What it proves                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `live-bridge`               | Burns devnet USDC on Solana and mints it to a hidden Stellar account through CCTP     |
+| `e2e` with `route=sep24`    | Cash-out through the hosted anchor to a Paystack test bank account                    |
+| `e2e` with `route=p2p`      | Cash-out through the Soroban escrow and an LP                                         |
+| `e2e` with `route=checkout` | Shop payment from a Stellar wallet, and the shop's check of the bridged payment above |
+| `anchor-check`              | Our anchor and the public test anchors pass SEP-10 and start a withdrawal             |
+
+To run the bridge from your own machine:
 
 ```
 pnpm --filter @cashout/live-bridge keys    # writes throwaway keys to services/live-bridge/.env (git-ignored), prints public keys
@@ -34,8 +110,7 @@ pnpm --filter @cashout/live-bridge start
 ```
 
 Without a `.env`, the run makes throwaway keys in memory and waits for you to fund the printed Solana address
-(devnet SOL and devnet USDC). The `live-bridge` workflow on GitHub does the same. See `services/live-bridge/.env.example`.
-No key is ever committed, and `scripts/check-secrets.sh` and gitleaks run on every push.
+(devnet SOL and devnet USDC). No key is ever committed, and `scripts/check-secrets.sh` and gitleaks run on every push.
 
 ## Widget
 
@@ -67,7 +142,7 @@ The same script takes payments. The payer picks Solana, Base, Ethereum or a Stel
 </button>
 ```
 
-`data-pinkbunny-checkout` mounts the same page inline, and `PinkBunny.checkout` and `PinkBunny.openCheckout` take the same options in code. Before any funds move, the page checks that the merchant account exists and holds a testnet USDC trustline. When the payment lands, the host receives a `paid` event with the Stellar transaction hash. The event comes from the payer's browser, so the merchant's server should look the transaction up on Stellar and confirm the recipient, the amount and that the hash has not been used for another order. For Stellar wallet payments, `verifyStellarPayment` in `packages/core` does this check against Horizon, including the reference memo. Bridged payments arrive as Soroban mint calls, which it does not read yet. A bridged payment arrives less Circle's fee, if any, and the page shows the amount the merchant received.
+`data-pinkbunny-checkout` mounts the same page inline, and `PinkBunny.checkout` and `PinkBunny.openCheckout` take the same options in code. Before any funds move, the page checks that the merchant account exists and holds a testnet USDC trustline. When the payment lands, the host receives a `paid` event with the Stellar transaction hash. The event comes from the payer's browser, so the merchant's server should look the transaction up on Stellar and confirm the recipient, the amount and that the hash has not been used for another order. `verifyStellarPayment` in `packages/core` does this check against Horizon. For a Stellar wallet payment it also checks the reference memo. A bridged payment arrives as a Soroban `mint_and_forward` call with no memo, so the check reads the USDC that the CCTP forwarder passed on to the merchant in that call, and the merchant ties the hash to the order. A bridged payment arrives less Circle's fee, if any, and the page shows the amount the merchant received.
 
 ## Bank Payouts
 
