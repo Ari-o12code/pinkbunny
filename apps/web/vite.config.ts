@@ -42,6 +42,13 @@ const csp = (policy: string): Plugin => ({
     ),
 });
 
+// On Vercel the anchor and relayer share the site's production domain.
+const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+if (host) {
+  process.env.VITE_ANCHOR_DOMAIN ??= host;
+  process.env.VITE_RELAYER_URL ??= `https://${host}/relayer`;
+}
+
 export default defineConfig(({ mode }) => ({
   plugins: [react(), csp(cspFor(connectHosts(loadEnv(mode, process.cwd(), "VITE_"))))],
 }));

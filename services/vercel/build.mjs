@@ -30,7 +30,13 @@ await build({
 
 writeFileSync(
   join(func, ".vc-config.json"),
-  JSON.stringify({ runtime: "nodejs24.x", handler: "index.mjs", launcherType: "Nodejs", maxDuration: 30 }),
+  JSON.stringify({
+    runtime: "nodejs24.x",
+    handler: "index.mjs",
+    launcherType: "Nodejs",
+    maxDuration: 30,
+    regions: ["lhr1"],
+  }),
 );
 writeFileSync(join(func, "package.json"), JSON.stringify({ type: "module" }));
 

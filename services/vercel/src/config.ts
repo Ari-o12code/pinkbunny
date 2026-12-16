@@ -1,0 +1,34 @@
+// Fills the hosted settings from one master secret and the project's production domain.
+// Explicit variables still win, so any key can be set on its own.
+import { hkdfSync } from "node:crypto";
+import { Keypair } from "@stellar/stellar-sdk";
+
+type Env = Record<string, string | undefined>;
+
+const derive = (master: string, label: string) => Buffer.from(hkdfSync("sha256", master, "pinkbunny", label, 32));
+
+export function hostedEnv(env: Env): Env {
+  const out: Env = { ...env };
+  const set = (k: string, v: () => string | undefined) => {
+    if (!out[k]) out[k] = v();
+  };
+  const master = env.PINKBUNNY_SECRET;
+  if (master) {
+    if (master.length < 32) throw new Error("PINKBUNNY_SECRET must be at least 32 characters");
+    const key = (label: string) => Keypair.fromRawEd25519Seed(derive(master, label)).secret();
+    set("ANCHOR_SIGNING_SECRET", () => key("anchor-signing"));
+    set("ANCHOR_DISTRIBUTION_SECRET", () => key("anchor-distribution"));
+    set("RELAYER_SPONSOR_SECRET", () => key("relayer-sponsor"));
+    set("ANCHOR_JWT_SECRET", () => derive(master, "anchor-jwt").toString("base64url"));
+  }
+  const dist = out.ANCHOR_DISTRIBUTION_SECRET;
+  set("ANCHOR_DISTRIBUTION_ACCOUNT", () => (dist ? Keypair.fromSecret(dist).publicKey() : undefined));
+  set("RELAYER_PAYEES", () => out.ANCHOR_DISTRIBUTION_ACCOUNT);
+  const host = env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (host) {
+    set("ANCHOR_HOME_DOMAIN", () => host);
+    set("ANCHOR_BASE_URL", () => `https://${host}/anchor`);
+    set("RELAYER_ALLOWED_ORIGINS", () => `https://${host}`);
+  }
+  return out;
+}

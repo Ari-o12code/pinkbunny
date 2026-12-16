@@ -1,0 +1,34 @@
+import { Keypair } from "@stellar/stellar-sdk";
+import { describe, expect, it } from "vitest";
+import { hostedEnv } from "../src/config";
+
+const master = "a".repeat(40);
+
+describe("hostedEnv", () => {
+  it("derives distinct, stable keys from the master secret", () => {
+    const a = hostedEnv({ PINKBUNNY_SECRET: master });
+    const b = hostedEnv({ PINKBUNNY_SECRET: master });
+    expect(a).toEqual(b);
+    const keys = [a.ANCHOR_SIGNING_SECRET, a.ANCHOR_DISTRIBUTION_SECRET, a.RELAYER_SPONSOR_SECRET];
+    expect(new Set(keys).size).toBe(3);
+    expect(a.ANCHOR_DISTRIBUTION_ACCOUNT).toBe(Keypair.fromSecret(a.ANCHOR_DISTRIBUTION_SECRET!).publicKey());
+    expect(a.RELAYER_PAYEES).toBe(a.ANCHOR_DISTRIBUTION_ACCOUNT);
+    expect(a.ANCHOR_JWT_SECRET).toHaveLength(43);
+  });
+
+  it("keeps explicit values and fills the domain", () => {
+    const signing = Keypair.random().secret();
+    const e = hostedEnv({
+      PINKBUNNY_SECRET: master,
+      ANCHOR_SIGNING_SECRET: signing,
+      VERCEL_PROJECT_PRODUCTION_URL: "x.vercel.app",
+    });
+    expect(e.ANCHOR_SIGNING_SECRET).toBe(signing);
+    expect(e.ANCHOR_BASE_URL).toBe("https://x.vercel.app/anchor");
+    expect(e.RELAYER_ALLOWED_ORIGINS).toBe("https://x.vercel.app");
+  });
+
+  it("rejects a short master secret", () => {
+    expect(() => hostedEnv({ PINKBUNNY_SECRET: "short" })).toThrow(/32/);
+  });
+});
