@@ -27,6 +27,8 @@ export interface AnchorDeps {
   /** Signers and medium threshold of an existing account, or null if it does not exist. */
   loadAccount: (id: string) => Promise<{ signers: Signer[]; medThreshold: number } | null>;
   now?: () => number;
+  /** Catches up on incoming payments before a status read. Hosted runs have no stream. */
+  sync?: () => Promise<void>;
 }
 
 export const FEE_BPS = 50;
@@ -48,6 +50,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   const now = deps.now ?? (() => Date.now());
   const server = cfg.signingKey.publicKey();
   const iss = `${cfg.baseUrl}/auth`;
+  const catchUp = () => deps.sync?.().catch(() => undefined);
   const authLimit = new RateLimiter(20, 60_000, now);
   const writeLimit = new RateLimiter(10, 60_000, now);
   const app = new Hono();
@@ -252,6 +255,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   app.get("/sep24/transaction", async (c) => {
     const s = session(c);
     if (!s) return bad(c, "authentication required", 403);
+    await catchUp();
     const w = await deps.store.get(c.req.query("id") ?? "");
     if (!w || w.account !== s.sub) return bad(c, "not found", 404);
     return c.json({ transaction: view(w) });
@@ -261,6 +265,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
     const s = session(c);
     if (!s) return bad(c, "authentication required", 403);
     if (c.req.query("asset_code") && c.req.query("asset_code") !== "USDC") return c.json({ transactions: [] });
+    await catchUp();
     const rows = await deps.store.byAccount(s.sub);
     return c.json({ transactions: rows.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map(view) });
   });
@@ -330,6 +335,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   });
 
   app.get("/sep24/status/:id", async (c) => {
+    await catchUp();
     const w = await deps.store.get(c.req.param("id"));
     if (!w) return page(c, "Not found", "<p>No such withdrawal.</p>", 404);
     return page(c, "Withdrawal status", `<p>${esc(w.status.replace(/_/g, " "))}</p>`);

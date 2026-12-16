@@ -3,7 +3,7 @@ import type { Horizon } from "@stellar/stellar-sdk";
 import { processPayment, type IncomingPayment } from "./payout.js";
 import type { Store } from "./store.js";
 
-interface PaymentRecord {
+export interface PaymentRecord {
   type: string;
   transaction_successful?: boolean;
   transaction_hash: string;

@@ -17,6 +17,8 @@ import {
   mintAndForwardOp,
   signedBy,
   type IrisMessage,
+  type Meter,
+  type Replay,
 } from "@cashout/core";
 
 export interface RelayerDeps {
@@ -28,8 +30,8 @@ export interface RelayerDeps {
   sendInvoke(tx: Transaction): Promise<string>;
   getAttestation(sourceDomain: number, txHash: string): Promise<IrisMessage | null>;
   clientId(c: Context): string;
-  meter?: SponsorMeter;
-  replay?: ReplayGuard;
+  meter?: Meter;
+  replay?: Replay;
   minAmount?: bigint; // USDC base units, 6 decimals
   maxAmount?: bigint;
   passphrase?: string;
@@ -114,7 +116,7 @@ export function createApp(d: RelayerDeps) {
     }
     if (!signedBy(tx, user)) return bad(c, "the new account has not signed");
     try {
-      meter.charge(d.clientId(c), "account", Number(tx.fee));
+      await meter.charge(d.clientId(c), "account", Number(tx.fee));
     } catch (e) {
       return policyError(c, e);
     }
@@ -146,7 +148,7 @@ export function createApp(d: RelayerDeps) {
       if (!signedBy(tx, user)) return bad(c, "the user has not signed");
       bump = TransactionBuilder.buildFeeBumpTransaction(d.sponsor, PAYMENT_BASE_FEE, tx, passphrase);
       if (Number(bump.fee) > MAX_PAYMENT_FEE) return bad(c, "fee over cap");
-      meter.charge(d.clientId(c), "payment", Number(bump.fee));
+      await meter.charge(d.clientId(c), "payment", Number(bump.fee));
     } catch (e) {
       return policyError(c, e);
     }
@@ -185,7 +187,7 @@ export function createApp(d: RelayerDeps) {
     }
     if (!check.ok) return c.json({ error: "message refused", problems: check.problems }, 422);
     if (check.parsed.burn.amount < minAmount) return bad(c, "amount under minimum", 422);
-    if (!replay.claim(check.key)) return bad(c, "already relayed", 409);
+    if (!(await replay.claim(check.key))) return bad(c, "already relayed", 409);
 
     try {
       const tx = new TransactionBuilder(await d.loadSponsor(), { fee: "100", networkPassphrase: passphrase })
@@ -194,12 +196,12 @@ export function createApp(d: RelayerDeps) {
         .build();
       const prepared = await d.prepare(tx);
       checkSponsoredInvoke(prepared);
-      meter.charge(d.clientId(c), "invoke", Number(prepared.fee));
+      await meter.charge(d.clientId(c), "invoke", Number(prepared.fee));
       prepared.sign(d.sponsor);
       const hash = await d.sendInvoke(prepared);
       return c.json({ status: "submitted", hash, amount: check.netAmount.toString() });
     } catch (e) {
-      replay.release(check.key);
+      await replay.release(check.key);
       if (e instanceof SponsorPolicyError) return policyError(c, e);
       return bad(c, "mint submission failed", 502);
     }

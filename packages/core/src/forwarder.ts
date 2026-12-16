@@ -71,7 +71,13 @@ export const messageKey = (m: ParsedMessage) => `${m.sourceDomain}:${toHex(m.non
  * Relayer-side replay guard. The Stellar MessageTransmitter also rejects a used nonce,
  * this stops us paying fees for, or crediting, the same burn twice.
  */
-export class ReplayGuard {
+/** Claims each CCTP message once. The hosted relayer keeps claims in Postgres. */
+export interface Replay {
+  claim(key: string): boolean | Promise<boolean>;
+  release(key: string): void | Promise<void>;
+}
+
+export class ReplayGuard implements Replay {
   private readonly seen = new Set<string>();
   constructor(private readonly store?: { has(k: string): boolean; add(k: string): void; delete?(k: string): void }) {}
   /** True the first time a key is claimed, false after. */

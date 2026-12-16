@@ -31,6 +31,16 @@ export const DEFAULT_LIMITS: SponsorLimits = {
 };
 
 const RESERVE_STROOPS = 10_000_000; // 0.5 XLM base reserve per sponsored entry
+export type SponsorKind = "account" | "invoke" | "payment";
+
+/** Stroops a sponsored action costs: the fee, plus account and trustline reserves when opening. */
+export const sponsorCost = (kind: SponsorKind, feeStroops: number) =>
+  feeStroops + (kind === "account" ? 2 * RESERVE_STROOPS : 0);
+
+/** Anything that can charge a sponsored action. Throws SponsorPolicyError when over a limit. */
+export interface Meter {
+  charge(clientId: string, kind: SponsorKind, feeStroops: number): void | Promise<void>;
+}
 function fail(why: string): never {
   throw new SponsorPolicyError(why);
 }
@@ -95,7 +105,7 @@ export function checkSponsoredPayment(tx: Transaction, payees: ReadonlySet<strin
 }
 
 /** Per-client hourly limit and a shared daily budget. In memory, so one instance per relayer. */
-export class SponsorMeter {
+export class SponsorMeter implements Meter {
   private hits = new Map<string, number[]>();
   private day = "";
   private spent = 0;
@@ -107,7 +117,7 @@ export class SponsorMeter {
   }
 
   /** Throws if this client or the day is over its limit; otherwise records the spend. */
-  charge(clientId: string, kind: "account" | "invoke" | "payment", feeStroops: number) {
+  charge(clientId: string, kind: SponsorKind, feeStroops: number) {
     const t = this.now();
     const today = new Date(t).toISOString().slice(0, 10);
     if (today !== this.day) {
@@ -116,7 +126,7 @@ export class SponsorMeter {
     }
     const recent = (this.hits.get(clientId) ?? []).filter((h) => t - h < 3_600_000);
     if (recent.length >= this.limits.perClientPerHour) fail("rate limited");
-    const cost = feeStroops + (kind === "account" ? 2 * RESERVE_STROOPS : 0); // account plus trustline
+    const cost = sponsorCost(kind, feeStroops);
     if (this.spent + cost > this.limits.dailyBudgetStroops) fail("daily budget spent");
     recent.push(t);
     this.hits.set(clientId, recent);

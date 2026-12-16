@@ -1,7 +1,8 @@
 // Local entry. Keys come from the environment, never from the repo.
 import { serve } from "@hono/node-server";
-import { Horizon, Keypair, NotFoundError } from "@stellar/stellar-sdk";
+import { Horizon, Keypair } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
+import { horizonAccounts } from "./accounts.js";
 import { createApp } from "./app.js";
 import { MemoryStore } from "./store.js";
 import { watchPayments } from "./watch.js";
@@ -20,22 +21,7 @@ const app = createApp(
     jwtSecret: need("ANCHOR_JWT_SECRET"),
     distributionAccount: distribution,
   },
-  {
-    store,
-    loadAccount: async (id) => {
-      try {
-        const a = await horizon.loadAccount(id);
-        return {
-          signers: a.signers.map((s) => ({ key: s.key, weight: s.weight })),
-          medThreshold: a.thresholds.med_threshold,
-        };
-      } catch (e) {
-        // Only a missing account falls back to its own key. Any other error fails the sign-in.
-        if (e instanceof NotFoundError) return null;
-        throw e;
-      }
-    },
-  },
+  { store, loadAccount: horizonAccounts(horizon) },
 );
 
 serve({ fetch: app.fetch, port }, () => console.log(`anchor on :${port}`));

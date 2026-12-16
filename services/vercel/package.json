@@ -1,0 +1,25 @@
+{
+  "name": "@cashout/vercel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cashout/anchor": "workspace:*",
+    "@cashout/core": "workspace:*",
+    "@cashout/relayer": "workspace:*",
+    "@hono/node-server": "^2.1.13",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "hono": "^5.0.3",
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -24,11 +24,15 @@ export interface Store {
   get(id: string): Promise<Withdrawal | undefined>;
   byAccount(account: string): Promise<Withdrawal[]>;
   byMemo(memo: string): Promise<Withdrawal | undefined>;
+  /** Horizon paging token of the last payment processed. */
+  getCursor(): Promise<string | undefined>;
+  setCursor(cursor: string): Promise<void>;
 }
 
 export class MemoryStore implements Store {
   private challenges = new Map<string, number>();
   private rows = new Map<string, Withdrawal>();
+  private cursor?: string;
 
   async useChallenge(hash: string, expires: number) {
     const now = Date.now();
@@ -50,5 +54,11 @@ export class MemoryStore implements Store {
   async byMemo(memo: string) {
     const w = [...this.rows.values()].find((r) => r.memo === memo);
     return w && { ...w };
+  }
+  async getCursor() {
+    return this.cursor;
+  }
+  async setCursor(cursor: string) {
+    this.cursor = cursor;
   }
 }
