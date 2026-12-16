@@ -1,0 +1,325 @@
+// Test anchor: SEP-1, SEP-10 and SEP-24 withdrawals to NGN, GHS and TRY. Payouts are simulated.
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { Hono, type Context } from "hono";
+import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
+import { STELLAR } from "@cashout/core/src/constants";
+import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
+import { signJwt, verifyJwt } from "./jwt.js";
+import { RateLimiter } from "./rateLimit.js";
+import type { Store, Withdrawal } from "./store.js";
+
+export interface AnchorConfig {
+  homeDomain: string; // e.g. anchor.example.com, no scheme
+  baseUrl: string; // https://anchor.example.com
+  signingKey: Keypair; // SEP-10 server key
+  jwtSecret: string; // at least 32 bytes
+  distributionAccount: string; // receives withdrawn USDC
+  passphrase?: string;
+}
+
+export interface Signer {
+  key: string;
+  weight: number;
+}
+export interface AnchorDeps {
+  store: Store;
+  /** Signers and medium threshold of an existing account, or null if it does not exist. */
+  loadAccount: (id: string) => Promise<{ signers: Signer[]; medThreshold: number } | null>;
+  now?: () => number;
+}
+
+// Placeholder rates for the simulated payout, not market rates.
+export const TEST_RATES: Record<string, number> = { NGN: 1530, GHS: 15.2, TRY: 41.8 };
+export const FEE_BPS = 50;
+const CURRENCIES = Object.keys(TEST_RATES);
+const MAX_WITHDRAW = 5000;
+const JWT_TTL = 900;
+const CHALLENGE_TTL = 300;
+const INTERACTIVE_TTL = 900;
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+const usdc = (s: string | undefined): number | null =>
+  s !== undefined && /^\d{1,7}(\.\d{1,7})?$/.test(s) ? Number(s) : null;
+
+export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
+  if (Buffer.byteLength(cfg.jwtSecret) < 32) throw new Error("jwtSecret must be at least 32 bytes");
+  const passphrase = cfg.passphrase ?? STELLAR.passphrase;
+  const now = deps.now ?? (() => Date.now());
+  const server = cfg.signingKey.publicKey();
+  const iss = `${cfg.baseUrl}/auth`;
+  const authLimit = new RateLimiter(20, 60_000, now);
+  const writeLimit = new RateLimiter(10, 60_000, now);
+  const app = new Hono();
+
+  const ip = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0].trim() || "local";
+  const bad = (c: Context, error: string, status: 400 | 401 | 403 | 404 | 429 = 400) => c.json({ error }, status);
+
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("Cache-Control", "no-store");
+  });
+  // Wallets call these from the browser, so CORS is open; nothing here uses cookies.
+  app.use("*", async (c, next) => {
+    if (c.req.method === "OPTIONS") {
+      c.header("Access-Control-Allow-Origin", "*");
+      c.header("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      c.header("Access-Control-Allow-Methods", "GET, POST");
+      return c.body(null, 204);
+    }
+    await next();
+    if (!c.req.path.startsWith("/sep24/webapp")) c.header("Access-Control-Allow-Origin", "*");
+  });
+
+  app.get("/.well-known/stellar.toml", (c) => {
+    const toml = [
+      `NETWORK_PASSPHRASE="${passphrase}"`,
+      `SIGNING_KEY="${server}"`,
+      `WEB_AUTH_ENDPOINT="${cfg.baseUrl}/auth"`,
+      `TRANSFER_SERVER_SEP0024="${cfg.baseUrl}/sep24"`,
+      `ACCOUNTS=["${cfg.distributionAccount}"]`,
+      "",
+      "[DOCUMENTATION]",
+      `ORG_NAME="PinkBunny test anchor"`,
+      `ORG_DESCRIPTION="Testnet only. Payouts are simulated, no real money moves."`,
+      "",
+      "[[CURRENCIES]]",
+      `code="USDC"`,
+      `issuer="${STELLAR.usdcIssuer}"`,
+      `status="test"`,
+      `is_asset_anchored=false`,
+    ].join("\n");
+    return c.text(toml, 200, { "Content-Type": "text/plain; charset=utf-8" });
+  });
+
+  // SEP-10: challenge.
+  app.get("/auth", (c) => {
+    if (!authLimit.allow(ip(c))) return bad(c, "too many requests", 429);
+    const account = c.req.query("account") ?? "";
+    const home = c.req.query("home_domain") ?? cfg.homeDomain;
+    if (!StrKey.isValidEd25519PublicKey(account)) return bad(c, "account must be a G... address");
+    if (home !== cfg.homeDomain) return bad(c, "unknown home_domain");
+    if (c.req.query("client_domain")) return bad(c, "client_domain is not supported");
+    const transaction = WebAuth.buildChallengeTx(
+      cfg.signingKey,
+      account,
+      cfg.homeDomain,
+      CHALLENGE_TTL,
+      passphrase,
+      new URL(cfg.baseUrl).host,
+    );
+    return c.json({ transaction, network_passphrase: passphrase });
+  });
+
+  // SEP-10: signed challenge for a token.
+  app.post("/auth", async (c) => {
+    if (!authLimit.allow(ip(c))) return bad(c, "too many requests", 429);
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const xdr = typeof body.transaction === "string" ? body.transaction : "";
+    if (!xdr || xdr.length > 4096) return bad(c, "transaction is required");
+    const webAuthDomain = new URL(cfg.baseUrl).host;
+    try {
+      const { tx, clientAccountID, memo } = WebAuth.readChallengeTx(
+        xdr,
+        server,
+        passphrase,
+        cfg.homeDomain,
+        webAuthDomain,
+      );
+      if (memo) return bad(c, "memos are not supported");
+      // The SDK allows five minutes of clock skew past maxTime; we do not.
+      if (!tx.timeBounds || Number(tx.timeBounds.maxTime) < now() / 1000) return bad(c, "challenge expired");
+      const acct = await deps.loadAccount(clientAccountID);
+      if (acct) {
+        WebAuth.verifyChallengeTxThreshold(
+          xdr,
+          server,
+          passphrase,
+          acct.medThreshold,
+          acct.signers.map((s) => ({ key: s.key, weight: s.weight, type: "ed25519_public_key" })) as never,
+          cfg.homeDomain,
+          webAuthDomain,
+        );
+      } else {
+        WebAuth.verifyChallengeTxSigners(xdr, server, passphrase, [clientAccountID], cfg.homeDomain, webAuthDomain);
+      }
+      const hash = Buffer.from(tx.hash()).toString("hex");
+      const t = Math.floor(now() / 1000);
+      if (!(await deps.store.useChallenge(hash, now() + CHALLENGE_TTL * 1000))) return bad(c, "challenge already used");
+      const token = signJwt({ iss, sub: clientAccountID, iat: t, exp: t + JWT_TTL, jti: hash }, cfg.jwtSecret);
+      return c.json({ token });
+    } catch {
+      return bad(c, "challenge did not verify");
+    }
+  });
+
+  const session = (c: Context) => {
+    const h = c.req.header("authorization") ?? "";
+    const m = /^Bearer (\S+)$/.exec(h);
+    return m ? verifyJwt(m[1], cfg.jwtSecret, iss, now() / 1000) : null;
+  };
+
+  app.get("/sep24/info", (c) =>
+    c.json({
+      deposit: { USDC: { enabled: false } },
+      withdraw: { USDC: { enabled: true, min_amount: 1, max_amount: MAX_WITHDRAW, fee_percent: FEE_BPS / 100 } },
+      fee: { enabled: false },
+      features: { account_creation: false, claimable_balances: false },
+    }),
+  );
+
+  app.post("/sep24/transactions/withdraw/interactive", async (c) => {
+    const s = session(c);
+    if (!s) return bad(c, "authentication required", 403);
+    if (!writeLimit.allow(s.sub)) return bad(c, "too many requests", 429);
+    const ct = c.req.header("content-type") ?? "";
+    const body = (
+      ct.includes("json") ? await c.req.json().catch(() => ({})) : await c.req.parseBody().catch(() => ({}))
+    ) as Record<string, unknown>;
+    if (body.asset_code !== "USDC") return bad(c, "only USDC is supported");
+    if (body.asset_issuer !== undefined && body.asset_issuer !== STELLAR.usdcIssuer) return bad(c, "unknown issuer");
+    if (body.account !== undefined && body.account !== s.sub) return bad(c, "account must match the token");
+    let amountIn: string | undefined;
+    if (body.amount !== undefined) {
+      const a = usdc(String(body.amount));
+      if (a === null || a < 1 || a > MAX_WITHDRAW) return bad(c, "amount must be between 1 and 5000");
+      amountIn = String(body.amount);
+    }
+    const id = randomUUID();
+    const token = randomBytes(24).toString("base64url");
+    const w: Withdrawal = {
+      id,
+      account: s.sub,
+      status: "incomplete",
+      amountIn,
+      memo: randomBytes(12).toString("hex"),
+      interactiveTokenHash: sha256(token),
+      interactiveExpires: now() + INTERACTIVE_TTL * 1000,
+      startedAt: new Date(now()).toISOString(),
+    };
+    await deps.store.put(w);
+    return c.json({
+      type: "interactive_customer_info_needed",
+      url: `${cfg.baseUrl}/sep24/webapp/${id}?token=${token}`,
+      id,
+    });
+  });
+
+  const view = (w: Withdrawal) => {
+    const rate = w.currency ? TEST_RATES[w.currency] : undefined;
+    const a = w.amountIn ? Number(w.amountIn) : undefined;
+    const fee = a !== undefined ? Math.ceil(a * FEE_BPS) / 10_000 : undefined;
+    return {
+      id: w.id,
+      kind: "withdrawal",
+      status: w.status,
+      amount_in: w.amountIn,
+      amount_in_asset: `stellar:USDC:${STELLAR.usdcIssuer}`,
+      amount_fee: fee?.toFixed(7),
+      amount_out: a !== undefined && fee !== undefined && rate ? ((a - fee) * rate).toFixed(2) : undefined,
+      amount_out_asset: w.currency ? `iso4217:${w.currency}` : undefined,
+      started_at: w.startedAt,
+      completed_at: w.completedAt,
+      stellar_transaction_id: w.stellarTxId,
+      external_transaction_id: w.externalTxId,
+      more_info_url: `${cfg.baseUrl}/sep24/status/${w.id}`,
+      ...(w.status === "pending_user_transfer_start" && {
+        withdraw_anchor_account: cfg.distributionAccount,
+        withdraw_memo: w.memo,
+        withdraw_memo_type: "text",
+      }),
+      message: "Testnet. The payout is simulated.",
+    };
+  };
+
+  app.get("/sep24/transaction", async (c) => {
+    const s = session(c);
+    if (!s) return bad(c, "authentication required", 403);
+    const w = await deps.store.get(c.req.query("id") ?? "");
+    if (!w || w.account !== s.sub) return bad(c, "not found", 404);
+    return c.json({ transaction: view(w) });
+  });
+
+  app.get("/sep24/transactions", async (c) => {
+    const s = session(c);
+    if (!s) return bad(c, "authentication required", 403);
+    if (c.req.query("asset_code") && c.req.query("asset_code") !== "USDC") return c.json({ transactions: [] });
+    const rows = await deps.store.byAccount(s.sub);
+    return c.json({ transactions: rows.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map(view) });
+  });
+
+  // Interactive flow. The one-time token in the URL is the only credential.
+  const page = (c: Context, title: string, inner: string, status: 200 | 400 | 403 | 404 = 200) =>
+    c.html(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="font-family:system-ui;max-width:28rem;margin:2rem auto;padding:0 1rem"><h1>${esc(title)}</h1>${inner}<p><small>Testnet. No real money moves.</small></p></body></html>`,
+      status,
+      {
+        "Content-Security-Policy":
+          "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'",
+      },
+    );
+
+  const interactive = async (c: Context) => {
+    const w = await deps.store.get(c.req.param("id") ?? "");
+    const token = c.req.query("token") ?? "";
+    if (!w || w.status !== "incomplete" || w.interactiveExpires < now() || sha256(token) !== w.interactiveTokenHash)
+      return null;
+    return { w, token };
+  };
+
+  const form = (w: Withdrawal, token: string, err = "", values: Record<string, string> = {}) => {
+    const opts = CURRENCIES.map(
+      (cur) => `<option value="${cur}"${values.currency === cur ? " selected" : ""}>${cur}</option>`,
+    ).join("");
+    const hints = CURRENCIES.map((cur) => `${cur}: ${esc(accountHint(cur))}`).join("<br>");
+    return `${err ? `<p role="alert">${esc(err)}</p>` : ""}<form method="post" action="/sep24/webapp/${esc(w.id)}?token=${esc(token)}">
+<label>Amount (USDC)<br><input name="amount" inputmode="decimal" maxlength="15" value="${esc(values.amount ?? w.amountIn ?? "")}" required></label><br><br>
+<label>Pay out in<br><select name="currency">${opts}</select></label><br><br>
+<label>Account or mobile number<br><input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? "")}" required></label>
+<p><small>${hints}</small></p>
+<button type="submit">Continue</button></form>`;
+  };
+
+  app.get("/sep24/webapp/:id", async (c) => {
+    const v = await interactive(c);
+    if (!v) return page(c, "Link expired", "<p>Start the withdrawal again from your wallet.</p>", 403);
+    return page(c, "Withdraw USDC", form(v.w, v.token));
+  });
+
+  app.post("/sep24/webapp/:id", async (c) => {
+    const v = await interactive(c);
+    if (!v) return page(c, "Link expired", "<p>Start the withdrawal again from your wallet.</p>", 403);
+    const b = await c.req.parseBody();
+    const values = {
+      amount: String(b.amount ?? "").trim(),
+      currency: String(b.currency ?? ""),
+      payout_account: String(b.payout_account ?? ""),
+    };
+    const a = usdc(values.amount);
+    let err = "";
+    if (a === null || a < 1 || a > MAX_WITHDRAW) err = "Enter an amount between 1 and 5000 USDC";
+    else if (!CURRENCIES.includes(values.currency)) err = "Pick a payout currency";
+    else err = accountError(values.currency, values.payout_account) ?? "";
+    if (err) return page(c, "Withdraw USDC", form(v.w, v.token, err, values), 400);
+    await deps.store.put({
+      ...v.w,
+      status: "pending_user_transfer_start",
+      amountIn: values.amount,
+      currency: values.currency,
+      payoutAccount: normalizeAccount(values.payout_account),
+      interactiveTokenHash: "", // single use
+    });
+    return page(c, "Almost done", "<p>Return to your wallet to send the USDC.</p>");
+  });
+
+  app.get("/sep24/status/:id", async (c) => {
+    const w = await deps.store.get(c.req.param("id"));
+    if (!w) return page(c, "Not found", "<p>No such withdrawal.</p>", 404);
+    return page(c, "Withdrawal status", `<p>${esc(w.status.replace(/_/g, " "))}</p>`);
+  });
+
+  return app;
+}

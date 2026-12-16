@@ -1,0 +1,109 @@
+// Limits on what the fee-sponsor key will sign, and how often.
+import { StrKey, type Transaction } from "@stellar/stellar-sdk";
+import { STELLAR } from "./constants.js";
+import { testnetUsdc } from "./sponsor.js";
+
+type Op = Transaction["operations"][number];
+
+// Shape of a parsed contract call in this SDK version.
+interface InvokeContract {
+  type: string;
+  invokeContract?: {
+    contractAddress: { type: string; contractId?: { value: Uint8Array } };
+    functionName: { bytes: Uint8Array };
+  };
+}
+
+export class SponsorPolicyError extends Error {}
+
+export interface SponsorLimits {
+  maxFeeStroops: number; // per transaction
+  dailyBudgetStroops: number; // fees plus reserves, all users
+  perClientPerHour: number;
+}
+
+export const DEFAULT_LIMITS: SponsorLimits = {
+  maxFeeStroops: 200_000, // 0.02 XLM
+  dailyBudgetStroops: 2_000_000_000, // 200 XLM
+  perClientPerHour: 5,
+};
+
+const RESERVE_STROOPS = 10_000_000; // 0.5 XLM base reserve per sponsored entry
+function fail(why: string): never {
+  throw new SponsorPolicyError(why);
+}
+
+/** The account-opening transaction is the only shape the sponsor signs as source. */
+export function checkSponsoredAccountTx(tx: Transaction, sponsor: string, limits = DEFAULT_LIMITS): string {
+  if (tx.source !== sponsor) fail("sponsor is not the source");
+  if (Number(tx.fee) > limits.maxFeeStroops) fail("fee over cap");
+  const ops: Op[] = tx.operations;
+  if (ops.length !== 4) fail("unexpected operations");
+  const [begin, create, trust, end] = ops;
+  if (begin.type !== "beginSponsoringFutureReserves" || begin.source) fail("bad sponsorship start");
+  const user = begin.sponsoredId;
+  if (!StrKey.isValidEd25519PublicKey(user) || user === sponsor) fail("bad sponsored account");
+  if (
+    create.type !== "createAccount" ||
+    create.source ||
+    create.destination !== user ||
+    Number(create.startingBalance) !== 0
+  )
+    fail("bad account creation");
+  if (
+    trust.type !== "changeTrust" ||
+    trust.source !== user ||
+    !("code" in trust.line) ||
+    !trust.line.equals(testnetUsdc())
+  )
+    fail("trustline is not testnet USDC");
+  if (end.type !== "endSponsoringFutureReserves" || end.source !== user) fail("bad sponsorship end");
+  return user;
+}
+
+/** Fee-bump of a user's mint_and_forward call: the only other thing the sponsor pays for. */
+export function checkSponsoredInvoke(tx: Transaction, limits = DEFAULT_LIMITS) {
+  if (Number(tx.fee) > limits.maxFeeStroops) fail("fee over cap");
+  const ops: Op[] = tx.operations;
+  const op = ops[0];
+  if (ops.length !== 1 || op.type !== "invokeHostFunction") return fail("unexpected operations");
+  const fn = op.func as unknown as InvokeContract;
+  const call = fn.type === "hostFunctionTypeInvokeContract" ? fn.invokeContract : undefined;
+  const id = call?.contractAddress.contractId?.value;
+  if (!call || !id) return fail("not a contract call");
+  const target = StrKey.encodeContract(Buffer.from(id));
+  const name = new TextDecoder().decode(call.functionName.bytes);
+  if (target !== STELLAR.cctpForwarder || name !== "mint_and_forward") fail("only mint_and_forward is sponsored");
+}
+
+/** Per-client hourly limit and a shared daily budget. In memory, so one instance per relayer. */
+export class SponsorMeter {
+  private hits = new Map<string, number[]>();
+  private day = "";
+  private spent = 0;
+  constructor(
+    private readonly limits = DEFAULT_LIMITS,
+    private readonly now = () => Date.now(),
+  ) {}
+
+  /** Throws if this client or the day is over its limit; otherwise records the spend. */
+  charge(clientId: string, kind: "account" | "invoke", feeStroops: number) {
+    const t = this.now();
+    const today = new Date(t).toISOString().slice(0, 10);
+    if (today !== this.day) {
+      this.day = today;
+      this.spent = 0;
+    }
+    const recent = (this.hits.get(clientId) ?? []).filter((h) => t - h < 3_600_000);
+    if (recent.length >= this.limits.perClientPerHour) fail("rate limited");
+    const cost = feeStroops + (kind === "account" ? 2 * RESERVE_STROOPS : 0); // account plus trustline
+    if (this.spent + cost > this.limits.dailyBudgetStroops) fail("daily budget spent");
+    recent.push(t);
+    this.hits.set(clientId, recent);
+    this.spent += cost;
+  }
+
+  get spentToday() {
+    return this.spent;
+  }
+}
