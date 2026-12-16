@@ -4,6 +4,12 @@ import { STELLAR, testnetUsdc, verifyStellarPayment, xlmToUsdcOp } from "@cashou
 
 const MERCHANT = process.env.MERCHANT?.trim() || "GD7SNYA5ILTP3GGGQ5JPBGHZBEVMRYQ5IB7O7LGYZCSO7AK7AYHYPVD6";
 const AMOUNT = process.env.AMOUNT?.trim() || "1";
+// A Solana devnet checkout that the CCTP forwarder minted and passed on to the demo shop.
+const BRIDGED = {
+  tx: "7bed33939194573b4b2b577a9060f1d58c4c51a5cd858d7517484a1b28322e27",
+  to: "GD7SNYA5ILTP3GGGQ5JPBGHZBEVMRYQ5IB7O7LGYZCSO7AK7AYHYPVD6",
+  amount: "2",
+};
 const REFERENCE = `e2e-${Date.now().toString(36)}`;
 const horizon = new Horizon.Server(STELLAR.horizon);
 const log = (s: string) => console.log(`[checkout] ${s}`);
@@ -49,6 +55,12 @@ async function main() {
   const wrong = await verifyStellarPayment(sent.hash, { to: MERCHANT, amount: AMOUNT, memo: "other-order" });
   if (!wrong.length) throw new Error("C3 the check accepted a payment for another order");
   log("C3 merchant verified recipient, amount and reference on Horizon, and refused it for another order");
+
+  const bridged = await verifyStellarPayment(BRIDGED.tx, { to: BRIDGED.to, amount: BRIDGED.amount });
+  if (bridged.length) throw new Error(`C4 bridged check failed: ${bridged.join("; ")}`);
+  const short = await verifyStellarPayment(BRIDGED.tx, { to: BRIDGED.to, amount: "3" });
+  if (!short.length) throw new Error("C4 the check accepted a bridged payment that was short");
+  log("C4 merchant verified a bridged Solana checkout on Horizon, and refused it for a larger order");
 }
 
 main().catch((e) => {
