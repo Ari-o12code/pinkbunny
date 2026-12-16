@@ -12,6 +12,7 @@ Testnet and devnet only.
 - `contracts/escrow`: Soroban escrow for P2P cash-out (lock, mark paid, release with fee, refund after deadline, admin resolve).
   Configuration is set at deploy.
 - `apps/web`: the PinkBunny site.
+- `services/anchor`: test anchor (SEP-1, SEP-10, SEP-24) for NGN, GHS and TRY withdrawals. Payouts are simulated.
 - `services/live-bridge`: live bridge run, Solana devnet USDC to a Stellar testnet account.
 
 ## Run
