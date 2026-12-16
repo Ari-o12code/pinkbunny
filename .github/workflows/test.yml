@@ -1,7 +1,7 @@
 name: test
 on: [push, workflow_dispatch]
 jobs:
-  test:
+  app:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,28 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm -r test
       - run: pnpm --filter @cashout/web build
+
+  contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts/escrow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            contracts/escrow/target
+          key: cargo-${{ hashFiles('contracts/escrow/Cargo.lock') }}
+      # soroban-sdk 30 only builds wasm through the Stellar CLI.
+      - id: cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/stellar
+          key: stellar-cli-30.0.1
+      - if: steps.cli.outputs.cache-hit != 'true'
+        run: cargo install --locked stellar-cli --version 30.0.1
       - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-        working-directory: contracts/escrow
-      - run: rustup target add wasm32v1-none && cargo build --target wasm32v1-none --release
-        working-directory: contracts/escrow
+      - run: rustup target add wasm32v1-none && stellar contract build
