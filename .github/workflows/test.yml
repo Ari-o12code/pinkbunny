@@ -1,5 +1,7 @@
 name: test
 on: [push, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   app:
     runs-on: ubuntu-latest

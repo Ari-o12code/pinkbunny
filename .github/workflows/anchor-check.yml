@@ -1,6 +1,8 @@
 name: anchor-check
 # Throwaway testnet keys; signs in to each test anchor and starts a withdrawal.
 on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
   run:
     runs-on: ubuntu-latest
