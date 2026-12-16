@@ -21,9 +21,21 @@ import {
 
 const AMOUNT = usdcToUnits6(process.env.AMOUNT ?? "1");
 const CAP = usdcToUnits6("5");
-const WAIT_MIN = Number(process.env.WAIT_MINUTES ?? "30");
+const WAIT_MIN = Number(process.env.WAIT_MINUTES ?? "60");
 // Keys from env if set, else throwaway keys kept in memory only.
 const log = (s: string) => console.log(`[live] ${s}`);
+
+// On Actions, logs appear only after the job ends, so the funding address also goes out as a commit status.
+async function postStatus(description: string) {
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_SHA: sha } = process.env;
+  if (!token || !repo || !sha) return;
+  const r = await fetch(`https://api.github.com/repos/${repo}/statuses/${sha}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
+    body: JSON.stringify({ state: "pending", context: "live-bridge/funding", description: description.slice(0, 140) }),
+  });
+  if (!r.ok) log(`status not posted: ${r.status}`);
+}
 const env = (n: string) => process.env[n]?.trim() || undefined;
 const sponsor = env("STELLAR_SPONSOR_SECRET") ? Keypair.fromSecret(env("STELLAR_SPONSOR_SECRET")!) : Keypair.random();
 const user = env("STELLAR_USER_SECRET") ? Keypair.fromSecret(env("STELLAR_USER_SECRET")!) : Keypair.random();
@@ -99,6 +111,7 @@ async function main() {
         `### Waiting for funding\nSend ${need} within ${WAIT_MIN} minutes.\n`,
       );
     }
+    await postStatus(`Fund ${sol.publicKey.toBase58()}: 0.01 SOL, ${units6ToString(AMOUNT)} USDC (devnet)`);
     const until = Date.now() + WAIT_MIN * 60_000;
     while (Date.now() < until && (solBal < 0.01e9 || usdc < AMOUNT)) {
       log(`waiting for funding: send ${need}`);
