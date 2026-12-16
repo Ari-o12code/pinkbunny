@@ -1,6 +1,5 @@
 // Live run: Solana devnet USDC to a Stellar testnet account via CCTP.
 import { Connection, Keypair as SolKeypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { getAccount, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Account, Horizon, Keypair, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import {
   DOMAIN,
@@ -8,6 +7,7 @@ import {
   SOLANA,
   STELLAR,
   buildDepositForBurnWithHook,
+  associatedTokenAddress,
   buildSponsoredAccountTx,
   checkAttestedMessage,
   contractToBytes32,
@@ -15,6 +15,7 @@ import {
   guardBurn,
   mintAndForwardOp,
   pollAttestation,
+  tokenBalance,
   units6ToString,
   usdcToUnits6,
 } from "@cashout/core";
@@ -82,7 +83,7 @@ async function main() {
   log("L2 hidden account ready, user holds 0 XLM, USDC trustline present");
 
   // L3: Solana side has devnet SOL and USDC.
-  const ata = getAssociatedTokenAddressSync(new PublicKey(SOLANA.usdcMint), sol.publicKey);
+  const ata = associatedTokenAddress(new PublicKey(SOLANA.usdcMint), sol.publicKey);
   let solBal = await conn.getBalance(sol.publicKey);
   if (solBal < 0.05e9) {
     try {
@@ -93,13 +94,7 @@ async function main() {
       log(`devnet SOL airdrop refused: ${e instanceof Error ? e.message.slice(0, 120) : e}`);
     }
   }
-  const usdcOf = async () => {
-    try {
-      return (await getAccount(conn, ata)).amount;
-    } catch {
-      return 0n;
-    }
-  };
+  const usdcOf = () => tokenBalance(conn, ata);
   let usdc = await usdcOf();
   log(`L3 solana devnet: ${solBal / 1e9} SOL, ${units6ToString(usdc)} USDC`);
   if (solBal < 0.01e9 || usdc < AMOUNT) {

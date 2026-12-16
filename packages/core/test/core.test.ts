@@ -4,6 +4,7 @@ import { Keypair as SolKeypair, PublicKey } from "@solana/web3.js";
 import { readFileSync } from "node:fs";
 import {
   DOMAIN,
+  associatedTokenAddress,
   FINALITY_STANDARD,
   SOLANA,
   STELLAR,
@@ -229,5 +230,14 @@ describe("Iris poller", () => {
     });
     expect(m.attestation).toBe("0xaa");
     expect(waits).toEqual(["not indexed yet", "status pending_confirmations"]);
+  });
+});
+
+describe("SPL token helpers", () => {
+  it("derives the same associated token address as @solana/spl-token", () => {
+    const owner = new PublicKey("5KsYLqzrxsRAiXZpX54mnJoo2ahhX8TmSP2qWKMLZToz");
+    expect(associatedTokenAddress(new PublicKey(SOLANA.usdcMint), owner).toBase58()).toBe(
+      "6823FGR9mmt5pLcYVEf3vCcpFE6JFcRaQwcq2Bq5e6KZ",
+    );
   });
 });

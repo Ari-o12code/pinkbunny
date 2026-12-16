@@ -11,3 +11,4 @@ export * from "./forwarder.js";
 export * from "./evmBurn.js";
 export * from "./stellarSource.js";
 export * from "./anchor.js";
+export * from "./solanaToken.js";

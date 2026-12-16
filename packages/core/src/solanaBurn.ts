@@ -1,7 +1,7 @@
 // deposit_for_burn_with_hook, laid out per Circle's V2 IDL.
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { SOLANA } from "./constants.js";
+import { TOKEN_PROGRAM_ID, associatedTokenAddress } from "./solanaToken.js";
 
 export const DEPOSIT_FOR_BURN_WITH_HOOK_DISC = Uint8Array.from([111, 245, 62, 131, 204, 108, 223, 155]);
 
@@ -93,7 +93,7 @@ export function burnAccounts(
     owner,
     eventRentPayer: owner,
     senderAuthorityPda: pda(["sender_authority"], tmm),
-    burnTokenAccount: getAssociatedTokenAddressSync(usdcMint, owner),
+    burnTokenAccount: associatedTokenAddress(usdcMint, owner),
     denylistAccount: pda(["denylist_account", owner], tmm),
     messageTransmitter: pda(["message_transmitter"], mt),
     tokenMessenger: pda(["token_messenger"], tmm),
