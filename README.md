@@ -35,7 +35,22 @@ pnpm --filter @cashout/live-bridge start
 
 Without a `.env`, the run makes throwaway keys in memory and waits for you to fund the printed Solana address
 (devnet SOL and devnet USDC). The `live-bridge` workflow on GitHub does the same. See `services/live-bridge/.env.example`.
-No key is ever committed; `scripts/check-secrets.sh` and gitleaks run on every push.
+No key is ever committed, and `scripts/check-secrets.sh` and gitleaks run on every push.
+
+## P2P Cash-out
+
+The P2P route pays out through a liquidity provider (LP) instead of a payout partner. The user locks USDC in the Soroban escrow, the LP pays the bank account and marks the order paid on chain, and the user releases the USDC once the money arrives. The escrow keeps a 0.5 percent fee on release.
+
+1. The site asks the anchor for an order. The anchor returns the escrow address, the LP and a payout reference, which is a SHA-256 hash of the withdrawal id, bank code and account number, so each order on chain is tied to one payout.
+2. The USDC arrives through CCTP or from a Stellar wallet, and the user signs `open`. The relayer pays the network fee only after `checkEscrowCall` confirms the contract, the function, the LP and the fee cap.
+3. The anchor sees the locked order, pays the bank account through the provider sandbox and calls `mark_paid`. It pays only while at least 10 minutes remain before the deadline.
+4. The user confirms the money arrived and signs `release`, and the LP receives the USDC less the fee.
+
+If the LP has not marked the order paid within an hour, anyone can call `refund`, and the USDC goes back to the user. The site calls it when the deadline passes. An order that the LP marked paid and the user never released goes to the admin, who settles it with `resolve`.
+
+The testnet escrow is `CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4`. The `escrow-deploy` workflow deploys it and extends the contract instance and code for 30 days, so they stay live until about 15 January 2027 unless the workflow extends them again. Each order pays rent for its own storage only, for eight days, which outlasts the longest timeout the contract accepts.
+
+To run the route end to end on testnet, start the `e2e` workflow with `route` set to `p2p`. Naira test payouts are capped at 50 NGN, the smallest transfer the provider sandbox accepts.
 
 ## Security
 
