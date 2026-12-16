@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { Account, Asset, BASE_FEE, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import {
+  Account,
+  Asset,
+  BASE_FEE,
+  Keypair,
+  Operation,
+  TransactionBuilder,
+  type Transaction,
+} from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
 import { buildSponsoredAccountTx } from "@cashout/core/src/sponsor";
 import { signedBy } from "@cashout/core/src/signatures";
 import { deviceSigner, type KeyStore } from "../src/services/deviceKey";
-import { openAccount, requestMint, RelayerError } from "../src/services/relayer";
+import { openAccount, payAnchor, requestMint, RelayerError } from "../src/services/relayer";
 import { connectHosts } from "../vite.config";
 
 const memoryStore = (): KeyStore & { pair?: CryptoKeyPair } => {
@@ -95,6 +103,33 @@ describe("relayer client", () => {
     await expect(requestMint({ source_domain: 5, tx_hash: "x", recipient: "G" }, { fetch: refused })).rejects.toThrow(
       "wrong recipient",
     );
+  });
+});
+
+describe("anchor payment", () => {
+  it("signs a USDC payment with the anchor's memo and sends it to the relayer", async () => {
+    const signer = await deviceSigner(memoryStore());
+    const anchor = Keypair.random().publicKey();
+    let sent = "";
+    const f = (async (url: string, init?: RequestInit) => {
+      if (url.includes("/accounts/")) return json({ sequence: "42" });
+      sent = JSON.parse(String(init!.body)).transaction;
+      return json({ hash: "paid" });
+    }) as typeof fetch;
+    const hash = await payAnchor(
+      signer,
+      { destination: anchor, amount: "25", memo: "abc", memoType: "text" },
+      { fetch: f },
+    );
+    expect(hash).toBe("paid");
+    const tx = TransactionBuilder.fromXDR(
+      sent,
+      STELLAR.passphrase,
+    ) as never as import("@stellar/stellar-sdk").Transaction;
+    expect(tx.source).toBe(signer.publicKey());
+    expect(tx.sequence).toBe("43");
+    expect(new TextDecoder().decode(tx.memo.value as Uint8Array)).toBe("abc");
+    expect(signedBy(tx, signer.publicKey())).toBe(true);
   });
 });
 

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { Account, Keypair, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
+import {
+  Account,
+  Asset,
+  BASE_FEE,
+  FeeBumpTransaction,
+  Keypair,
+  Memo,
+  Operation,
+  TransactionBuilder,
+  type Transaction,
+} from "@stellar/stellar-sdk";
 import {
   DOMAIN,
   SOURCES,
@@ -46,7 +56,7 @@ const message = (recipient: string, amount = 2_000_000n, nonce = 7) =>
 
 function setup(over: Partial<RelayerDeps> = {}) {
   let seq = 100n;
-  const sent: Transaction[] = [];
+  const sent: (Transaction | FeeBumpTransaction)[] = [];
   const deps: RelayerDeps = {
     sponsor,
     loadSponsor: async () => new Account(sponsor.publicKey(), String(seq++)),
@@ -64,7 +74,7 @@ function setup(over: Partial<RelayerDeps> = {}) {
 const post = (app: ReturnType<typeof setup>["app"], path: string, body: unknown) =>
   app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-const sponsorSigned = (tx: Transaction) => signedBy(tx, sponsor.publicKey());
+const sponsorSigned = (tx: Transaction | FeeBumpTransaction) => signedBy(tx as Transaction, sponsor.publicKey());
 
 describe("sponsored accounts", () => {
   it("builds, takes the user's signature and adds the sponsor's", async () => {
@@ -221,5 +231,52 @@ describe("browser access", () => {
       body: JSON.stringify({ account: Keypair.random().publicKey() }),
     });
     expect(r.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("sponsored payments", () => {
+  const anchor = Keypair.random().publicKey();
+  const usdc = new Asset("USDC", STELLAR.usdcIssuer);
+  const payment = (
+    user: Keypair,
+    o: { to?: string; asset?: Asset; amount?: string; memo?: Memo; extra?: boolean; sign?: boolean } = {},
+  ) => {
+    const b = new TransactionBuilder(new Account(user.publicKey(), "5"), {
+      fee: BASE_FEE,
+      networkPassphrase: STELLAR.passphrase,
+    })
+      .addOperation(Operation.payment({ destination: o.to ?? anchor, asset: o.asset ?? usdc, amount: o.amount ?? "1" }))
+      .addMemo(o.memo ?? Memo.text("abc123"))
+      .setTimeout(60);
+    if (o.extra) b.addOperation(Operation.payment({ destination: sponsor.publicKey(), asset: usdc, amount: "1" }));
+    const tx = b.build();
+    if (o.sign !== false) tx.sign(user);
+    return tx.toXDR();
+  };
+
+  it("fee-bumps a signed USDC payment to a listed payee", async () => {
+    const { app, sent } = setup({ payees: [anchor] });
+    const r = await post(app, "/v1/payments", { transaction: payment(Keypair.random()) });
+    expect(r.status).toBe(200);
+    expect(sent[0]).toBeInstanceOf(FeeBumpTransaction);
+    const bump = sent[0] as FeeBumpTransaction;
+    expect(bump.feeSource).toBe(sponsor.publicKey());
+    expect(Number(bump.fee)).toBeLessThanOrEqual(200_000);
+  });
+
+  it("refuses anything else", async () => {
+    const { app, sent } = setup({ payees: [anchor] });
+    const user = Keypair.random();
+    const cases = [
+      payment(user, { to: Keypair.random().publicKey() }),
+      payment(user, { asset: Asset.native() }),
+      payment(user, { amount: "5000.0000001" }),
+      payment(user, { memo: Memo.none() }),
+      payment(user, { extra: true }),
+      payment(user, { sign: false }),
+      "garbage",
+    ];
+    for (const transaction of cases) expect((await post(app, "/v1/payments", { transaction })).status).toBe(400);
+    expect(sent).toHaveLength(0);
   });
 });

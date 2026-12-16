@@ -13,6 +13,7 @@ import {
   checkAttestedMessage,
   checkSponsoredAccountTx,
   checkSponsoredInvoke,
+  checkSponsoredPayment,
   mintAndForwardOp,
   signedBy,
   type IrisMessage,
@@ -22,7 +23,7 @@ export interface RelayerDeps {
   sponsor: Keypair;
   loadSponsor(): Promise<Account>;
   accountExists(id: string): Promise<boolean>;
-  submitClassic(tx: Transaction): Promise<string>;
+  submitClassic(tx: Transaction | FeeBumpTransaction): Promise<string>;
   prepare(tx: Transaction): Promise<Transaction>;
   sendInvoke(tx: Transaction): Promise<string>;
   getAttestation(sourceDomain: number, txHash: string): Promise<IrisMessage | null>;
@@ -33,10 +34,13 @@ export interface RelayerDeps {
   maxAmount?: bigint;
   passphrase?: string;
   origins?: string[]; // browser origins allowed to call the relayer
+  payees?: string[]; // payout partner accounts users may pay with a sponsored fee
 }
 
 const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const EVM_HASH = /^0x[0-9a-fA-F]{64}$/;
+const PAYMENT_BASE_FEE = "1000"; // stroops per operation, inner payment plus the bump
+const MAX_PAYMENT_FEE = 200_000;
 const validHash = (domain: number, h: string) => (domain === DOMAIN.solana ? SOLANA_SIG : EVM_HASH).test(h);
 
 export function createApp(d: RelayerDeps) {
@@ -117,6 +121,38 @@ export function createApp(d: RelayerDeps) {
     tx.sign(d.sponsor);
     try {
       return c.json({ hash: await d.submitClassic(tx), account: user });
+    } catch {
+      return bad(c, "submission failed", 502);
+    }
+  });
+
+  // Payment to a payout partner. The user signs it, the sponsor wraps it in a fee bump.
+  const payees = new Set(d.payees ?? []);
+  app.post("/v1/payments", async (c) => {
+    if (!builds.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    const { transaction } = await body(c);
+    if (typeof transaction !== "string") return bad(c, "transaction required");
+    let tx: Transaction;
+    try {
+      const parsed = TransactionBuilder.fromXDR(transaction, passphrase);
+      if (parsed instanceof FeeBumpTransaction) return bad(c, "fee bumps are not accepted");
+      tx = parsed;
+    } catch {
+      return bad(c, "unreadable transaction");
+    }
+    let bump: FeeBumpTransaction;
+    try {
+      const { user } = checkSponsoredPayment(tx, payees, d.sponsor.publicKey());
+      if (!signedBy(tx, user)) return bad(c, "the user has not signed");
+      bump = TransactionBuilder.buildFeeBumpTransaction(d.sponsor, PAYMENT_BASE_FEE, tx, passphrase);
+      if (Number(bump.fee) > MAX_PAYMENT_FEE) return bad(c, "fee over cap");
+      meter.charge(d.clientId(c), "payment", Number(bump.fee));
+    } catch (e) {
+      return policyError(c, e);
+    }
+    bump.sign(d.sponsor);
+    try {
+      return c.json({ hash: await d.submitClassic(bump) });
     } catch {
       return bad(c, "submission failed", 502);
     }

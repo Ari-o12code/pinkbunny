@@ -12,7 +12,7 @@ Testnet and devnet only.
 - `contracts/escrow`: Soroban escrow for P2P cash-out (lock, mark paid, release with fee, refund after deadline, admin resolve).
   Configuration is set at deploy.
 - `apps/web`: the PinkBunny site.
-- `services/relayer`: fee relayer. Opens sponsored accounts the user signs for, and pays for `mint_and_forward`
+- `services/relayer`: fee relayer. Opens sponsored accounts the user signs for, pays for `mint_and_forward`, and covers the fee on the user's USDC payment to a listed payout partner
   after checking the attested message it fetched from Circle. It never holds user funds.
 - `services/anchor`: test anchor (SEP-1, SEP-10, SEP-24) for NGN, GHS and TRY withdrawals. Payouts are simulated.
 - `services/live-bridge`: live bridge run, Solana devnet USDC to a Stellar testnet account.

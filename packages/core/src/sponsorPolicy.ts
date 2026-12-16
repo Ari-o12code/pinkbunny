@@ -78,6 +78,22 @@ export function checkSponsoredInvoke(tx: Transaction, limits = DEFAULT_LIMITS) {
   if (target !== STELLAR.cctpForwarder || name !== "mint_and_forward") fail("only mint_and_forward is sponsored");
 }
 
+const MEMO_TYPES = new Set(["text", "id", "hash"]);
+
+/** A user's USDC payment to a listed payout partner: the only user transaction the sponsor fee-bumps. */
+export function checkSponsoredPayment(tx: Transaction, payees: ReadonlySet<string>, sponsor: string) {
+  const ops: Op[] = tx.operations;
+  const op = ops[0];
+  if (ops.length !== 1 || op.type !== "payment") return fail("unexpected operations");
+  if (tx.source === sponsor || (op.source && op.source !== tx.source)) fail("payment must come from the user");
+  if (!("code" in op.asset) || !op.asset.equals(testnetUsdc())) fail("only testnet USDC is sponsored");
+  if (!payees.has(op.destination)) fail("unknown payee");
+  const amount = Number(op.amount);
+  if (!(amount > 0 && amount <= 5000)) fail("amount out of range");
+  if (!MEMO_TYPES.has(tx.memo.type)) fail("payout memo required");
+  return { user: tx.source, destination: op.destination, amount: op.amount };
+}
+
 /** Per-client hourly limit and a shared daily budget. In memory, so one instance per relayer. */
 export class SponsorMeter {
   private hits = new Map<string, number[]>();
@@ -91,7 +107,7 @@ export class SponsorMeter {
   }
 
   /** Throws if this client or the day is over its limit; otherwise records the spend. */
-  charge(clientId: string, kind: "account" | "invoke", feeStroops: number) {
+  charge(clientId: string, kind: "account" | "invoke" | "payment", feeStroops: number) {
     const t = this.now();
     const today = new Date(t).toISOString().slice(0, 10);
     if (today !== this.day) {
