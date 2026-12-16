@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { combine } from "../src/app.js";
+import { combine, once } from "../src/app.js";
 
 const anchor = new Hono()
   .get("/.well-known/stellar.toml", (c) => c.text("toml"))
@@ -62,14 +62,31 @@ describe("testnet bootstrap", async () => {
 });
 
 describe("health", () => {
-  it("reports the database without detail", async () => {
-    const up = combine(new Hono(), new Hono(), async () => 1);
-    const down = combine(new Hono(), new Hono(), async () => {
-      throw new Error("password authentication failed");
+  it("reports the database and accounts without detail", async () => {
+    const up = combine(new Hono(), new Hono(), { db: async () => 1, accounts: async () => 1 });
+    const down = combine(new Hono(), new Hono(), {
+      db: async () => {
+        throw new Error("password authentication failed");
+      },
     });
     const ok = await up.fetch(new Request("https://pinkbunny.test/health"));
     const bad = await down.fetch(new Request("https://pinkbunny.test/health"));
-    expect([ok.status, await ok.json()]).toEqual([200, { db: "ok" }]);
-    expect([bad.status, await bad.json()]).toEqual([503, { db: "unavailable" }]);
+    expect([ok.status, await ok.json()]).toEqual([200, { db: "ok", accounts: "ok" }]);
+    expect([bad.status, await bad.json()]).toEqual([503, { db: "unavailable", accounts: "not configured" }]);
+  });
+
+  it("funds accounts before serving the anchor, once, and retries after a failure", async () => {
+    let calls = 0;
+    const accounts = once(async () => {
+      calls++;
+      if (calls === 1) throw new Error("friendbot 500");
+    });
+    const anchor = new Hono().get("/x", (c) => c.text("hi"));
+    const app = combine(anchor, new Hono(), { accounts });
+    const a = await app.fetch(new Request("https://pinkbunny.test/anchor/x"));
+    await app.fetch(new Request("https://pinkbunny.test/anchor/x"));
+    await app.fetch(new Request("https://pinkbunny.test/anchor/x"));
+    expect(await a.text()).toBe("hi");
+    expect(calls).toBe(2);
   });
 });

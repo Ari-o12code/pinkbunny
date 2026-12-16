@@ -6,7 +6,6 @@ import {
   Keypair,
   Operation,
   TransactionBuilder,
-  type Transaction,
 } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
 import { buildSponsoredAccountTx } from "@cashout/core/src/sponsor";

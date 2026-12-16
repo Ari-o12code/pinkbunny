@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { STELLAR } from "@cashout/core/src/constants";
 import { hostedAnchor } from "@cashout/anchor/src/hosted";
 import { hostedRelayer } from "@cashout/relayer/src/hosted";
-import { combine } from "./app.js";
+import { combine, once } from "./app.js";
 import { bootstrapTestnet } from "./bootstrap.js";
 import { hostedEnv } from "./config.js";
 
@@ -20,15 +20,17 @@ const sql = postgres(env.DATABASE_URL, {
   ssl: "require",
 });
 
-const app = combine(hostedAnchor(sql, env), hostedRelayer(sql, env), () => sql`select 1`);
-
-if (env.ANCHOR_DISTRIBUTION_SECRET && env.RELAYER_SPONSOR_SECRET) {
+const accounts = once(async () => {
+  if (!env.ANCHOR_DISTRIBUTION_SECRET || !env.RELAYER_SPONSOR_SECRET) throw new Error("keys not configured");
   const distribution = Keypair.fromSecret(env.ANCHOR_DISTRIBUTION_SECRET);
   if (distribution.publicKey() !== env.ANCHOR_DISTRIBUTION_ACCOUNT) throw new Error("distribution key mismatch");
   const sponsor = Keypair.fromSecret(env.RELAYER_SPONSOR_SECRET).publicKey();
-  bootstrapTestnet(new Horizon.Server(STELLAR.horizon), sponsor, distribution).catch((e: Error) =>
-    console.error(`bootstrap failed: ${e.message}`),
-  );
-}
+  await bootstrapTestnet(new Horizon.Server(STELLAR.horizon), sponsor, distribution).catch((e: Error) => {
+    console.error(`bootstrap failed: ${e.message}`);
+    throw e;
+  });
+});
+
+const app = combine(hostedAnchor(sql, env), hostedRelayer(sql, env), { db: () => sql`select 1`, accounts });
 
 export default getRequestListener(app.fetch);
