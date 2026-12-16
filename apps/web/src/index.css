@@ -61,8 +61,14 @@ h1 {
   margin: 0 0 14px;
   letter-spacing: -0.02em;
 }
+.hero {
+  background: var(--pink-500);
+  color: var(--white);
+  border-radius: 24px;
+  padding: 32px;
+}
 .hero p {
-  color: var(--muted);
+  color: var(--pink-100);
   font-size: 17px;
   max-width: 34ch;
 }
@@ -226,4 +232,25 @@ dd {
 .stages li.done::before {
   background: var(--pink-500);
   border-color: var(--pink-500);
+}
+.chips {
+  display: flex;
+  gap: 8px;
+}
+.chip {
+  width: auto;
+  flex: 1;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: var(--white);
+  color: var(--ink);
+  border: 2px solid var(--line);
+}
+.chip:hover {
+  background: var(--pink-100);
+}
+.chip.on {
+  background: var(--ink);
+  color: var(--white);
+  border-color: var(--ink);
 }
