@@ -6,7 +6,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 type Env = Record<string, string | undefined>;
 
 // The escrow deployed on testnet for pinkbunny-psi.vercel.app's keys. ESCROW_CONTRACT overrides it.
-export const HOSTED_ESCROW = "CDMLI3UC3MOVGR3M3B7QI5WMOLWAF332GQWABDWRHDSMUN4GX5RSPALV";
+export const HOSTED_ESCROW = "CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4";
 
 const derive = (master: string, label: string) => Buffer.from(hkdfSync("sha256", master, "pinkbunny", label, 32));
 
