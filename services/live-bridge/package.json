@@ -9,7 +9,8 @@
     "anchors": "tsx anchors.ts",
     "e2e": "tsx e2e.ts",
     "deploy-escrow": "tsx deployEscrow.ts",
-    "e2e-p2p": "tsx e2eP2p.ts"
+    "e2e-p2p": "tsx e2eP2p.ts",
+    "e2e-checkout": "tsx e2eCheckout.ts"
   },
   "dependencies": {
     "@cashout/core": "workspace:*",

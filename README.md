@@ -67,7 +67,7 @@ The same script takes payments. The payer picks Solana, Base, Ethereum or a Stel
 </button>
 ```
 
-`data-pinkbunny-checkout` mounts the same page inline, and `PinkBunny.checkout` and `PinkBunny.openCheckout` take the same options in code. Before any funds move, the page checks that the merchant account exists and holds a testnet USDC trustline. When the payment lands, the host receives a `paid` event with the Stellar transaction hash. The event comes from the payer's browser, so the merchant's server should look the transaction up on Stellar and confirm the recipient, the amount and that the hash has not been used for another order. A bridged payment arrives less Circle's fee, if any, and the page shows the amount the merchant received.
+`data-pinkbunny-checkout` mounts the same page inline, and `PinkBunny.checkout` and `PinkBunny.openCheckout` take the same options in code. Before any funds move, the page checks that the merchant account exists and holds a testnet USDC trustline. When the payment lands, the host receives a `paid` event with the Stellar transaction hash. The event comes from the payer's browser, so the merchant's server should look the transaction up on Stellar and confirm the recipient, the amount and that the hash has not been used for another order. For Stellar wallet payments, `verifyStellarPayment` in `packages/core` does this check against Horizon, including the reference memo. Bridged payments arrive as Soroban mint calls, which it does not read yet. A bridged payment arrives less Circle's fee, if any, and the page shows the amount the merchant received.
 
 ## P2P Cash-out
 
@@ -82,7 +82,7 @@ If the LP has not marked the order paid within an hour, anyone can call `refund`
 
 The testnet escrow is `CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4`. The `escrow-deploy` workflow deploys it and extends the contract instance and code for 30 days, so they stay live until about 15 January 2027 unless the workflow extends them again. Each order pays rent for its own storage only, for eight days, which outlasts the longest timeout the contract accepts.
 
-To run the route end to end on testnet, start the `e2e` workflow with `route` set to `p2p`. Naira test payouts are capped at 50 NGN, the smallest transfer the provider sandbox accepts.
+To run the route end to end on testnet, start the `e2e` workflow with `route` set to `p2p`. The `checkout` route pays a merchant from a fresh Stellar wallet and verifies the payment. Naira test payouts are capped at 50 NGN, the smallest transfer the provider sandbox accepts.
 
 ## Security
 
