@@ -1,0 +1,7 @@
+# Both reach us only through soroban-env-host, which the SDK uses for local tests.
+# Neither is in the contract's wasm (cargo tree --target wasm32v1-none). Pinned by soroban-sdk 30.
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0387", # crypto-bigint 0.5 timing, via k256/p256
+  "RUSTSEC-2026-0620", # curve25519-dalek 4.1 AVX-512 backend, via ed25519-dalek
+]
