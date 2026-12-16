@@ -1,6 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import { HOSTED_ESCROW, hostedEnv } from "../src/config";
+import { HOSTED_ESCROW, TEST_ANCHOR_ACCOUNT, hostedEnv } from "../src/config";
 
 const master = "a".repeat(40);
 
@@ -12,7 +12,7 @@ describe("hostedEnv", () => {
     const keys = [a.ANCHOR_SIGNING_SECRET, a.ANCHOR_DISTRIBUTION_SECRET, a.RELAYER_SPONSOR_SECRET];
     expect(new Set(keys).size).toBe(3);
     expect(a.ANCHOR_DISTRIBUTION_ACCOUNT).toBe(Keypair.fromSecret(a.ANCHOR_DISTRIBUTION_SECRET!).publicKey());
-    expect(a.RELAYER_PAYEES).toBe(a.ANCHOR_DISTRIBUTION_ACCOUNT);
+    expect(a.RELAYER_PAYEES).toBe(`${a.ANCHOR_DISTRIBUTION_ACCOUNT},${TEST_ANCHOR_ACCOUNT}`);
     expect(a.ANCHOR_JWT_SECRET).toHaveLength(43);
     expect(a.ESCROW_CONTRACT).toBe(HOSTED_ESCROW);
     expect(a.ESCROW_LPS).toBe(a.ANCHOR_DISTRIBUTION_ACCOUNT);
