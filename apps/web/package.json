@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@cashout/core": "workspace:*",
+    "@stellar/freighter-api": "^6.0.1",
     "@stellar/stellar-sdk": "^17.5.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "viem": "^2.58.13"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

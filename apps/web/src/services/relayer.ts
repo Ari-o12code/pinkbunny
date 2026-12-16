@@ -1,10 +1,11 @@
 // Client for the fee relayer. The device checks every transaction before it signs.
-import { Account, BASE_FEE, FeeBumpTransaction, Memo, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, BASE_FEE, FeeBumpTransaction, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import { STELLAR } from "@cashout/core/src/constants";
 import { checkSponsoredAccountTx } from "@cashout/core/src/sponsorPolicy";
 import { testnetUsdc } from "@cashout/core/src/sponsor";
 import { RELAYER_URL } from "./config";
+import { memoFor, type Payout } from "./memo";
 
 export class RelayerError extends Error {
   readonly status?: number;
@@ -69,20 +70,10 @@ export async function requestMint(
   throw new RelayerError("Circle has not confirmed the transfer yet");
 }
 
-export interface AnchorPayment {
-  destination: string;
-  amount: string;
-  memo: string;
-  memoType: "text" | "id" | "hash";
-}
-
-const memoFor = (p: AnchorPayment) =>
-  p.memoType === "id" ? Memo.id(p.memo) : p.memoType === "hash" ? Memo.hash(p.memo) : Memo.text(p.memo);
-
 /** Pays the payout partner in USDC from the user's account. The relayer covers the fee. */
 export async function payAnchor(
   signer: TxSigner,
-  p: AnchorPayment,
+  p: Payout,
   opts: { base?: string; horizon?: string; fetch?: Fetch } = {},
 ): Promise<string> {
   const { base = RELAYER_URL, horizon = STELLAR.horizon, fetch: f = fetch } = opts;

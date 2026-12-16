@@ -7,16 +7,23 @@ export interface XlmToUsdcInput {
   usdcAmount: string; // exact USDC to end up with, 7 decimals max
   maxXlm: string; // most XLM the user agreed to spend
   path?: Asset[]; // from Horizon strict-receive paths; empty means the direct XLM/USDC book
+  destination?: string; // who receives the USDC; the user's own account by default
 }
 
-export function xlmToUsdcOp({ account, usdcAmount, maxXlm, path = [] }: XlmToUsdcInput): xdr.Operation {
+export function xlmToUsdcOp({
+  account,
+  usdcAmount,
+  maxXlm,
+  path = [],
+  destination = account,
+}: XlmToUsdcInput): xdr.Operation {
   if (!(Number(usdcAmount) > 0)) throw new Error("usdcAmount must be positive");
   if (!(Number(maxXlm) > 0)) throw new Error("maxXlm must be positive");
   return Operation.pathPaymentStrictReceive({
     source: account,
     sendAsset: Asset.native(),
     sendMax: maxXlm,
-    destination: account,
+    destination,
     destAsset: testnetUsdc(),
     destAmount: usdcAmount,
     path,
