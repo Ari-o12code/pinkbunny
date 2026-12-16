@@ -205,3 +205,21 @@ describe("mints", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("browser access", () => {
+  const site = "https://pinkbunny.test";
+  it("answers CORS only for listed origins", async () => {
+    const { app } = setup({ origins: [site] });
+    const pre = (origin: string) => app.request("/v1/accounts", { method: "OPTIONS", headers: { origin } });
+    const ok = await pre(site);
+    expect(ok.status).toBe(204);
+    expect(ok.headers.get("access-control-allow-origin")).toBe(site);
+    expect((await pre("https://evil.test")).status).toBe(403);
+    const r = await app.request("/v1/accounts", {
+      method: "POST",
+      headers: { origin: "https://evil.test", "content-type": "application/json" },
+      body: JSON.stringify({ account: Keypair.random().publicKey() }),
+    });
+    expect(r.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});

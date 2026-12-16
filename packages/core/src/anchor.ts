@@ -1,5 +1,5 @@
 // Minimal anchor client: stellar.toml, SEP-10 sign-in, SEP-6 and SEP-24 info and withdrawal start.
-import { Keypair, StellarToml, TransactionBuilder, WebAuth } from "@stellar/stellar-sdk";
+import { Keypair, StellarToml, TransactionBuilder, WebAuth, type Transaction } from "@stellar/stellar-sdk";
 import { STELLAR } from "./constants.js";
 
 export interface AnchorToml {
@@ -27,23 +27,34 @@ export async function readAnchorToml(domain: string, opts: { allowHttp?: boolean
 }
 
 export class AnchorError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-  ) {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
     super(message);
+    this.status = status;
   }
 }
 
+/** A key that signs on the user's device without exposing its secret. */
+export interface TxSigner {
+  publicKey(): string;
+  signTx(tx: Transaction): Promise<void>;
+}
+
 // Returns a SEP-10 JWT. Checks the challenge before signing it.
-export async function sep10Token(domain: string, toml: AnchorToml, signer: Keypair, account = signer.publicKey()) {
+export async function sep10Token(
+  domain: string,
+  toml: AnchorToml,
+  signer: Keypair | TxSigner,
+  account = signer.publicKey(),
+) {
   if (!toml.webAuth || !toml.signingKey) throw new AnchorError("no SEP-10 in stellar.toml");
   const c = await fetch(`${toml.webAuth}?account=${account}&home_domain=${domain}`);
   if (!c.ok) throw new AnchorError(`challenge ${c.status}: ${(await c.text()).slice(0, 120)}`, c.status);
   const { transaction, network_passphrase } = (await c.json()) as { transaction: string; network_passphrase?: string };
   const passphrase = network_passphrase ?? STELLAR.passphrase;
   const { tx } = WebAuth.readChallengeTx(transaction, toml.signingKey, passphrase, domain, new URL(toml.webAuth).host);
-  tx.sign(signer);
+  if (signer instanceof Keypair) tx.sign(signer);
+  else await signer.signTx(tx);
   const r = await fetch(toml.webAuth, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -80,15 +91,29 @@ export async function sep6Withdraw(
 export async function sep24Withdraw(
   toml: AnchorToml,
   token: string,
-  q: { asset: string; account: string; amount?: string },
+  q: { asset: string; account: string; amount?: string; extra?: Record<string, string> },
 ): Promise<WithdrawStart> {
   if (!toml.sep24) throw new AnchorError("no SEP-24 server");
   const r = await fetch(`${toml.sep24.replace(/\/$/, "")}/transactions/withdraw/interactive`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ asset_code: q.asset, account: q.account, ...(q.amount ? { amount: q.amount } : {}) }),
+    body: JSON.stringify({
+      ...q.extra,
+      asset_code: q.asset,
+      account: q.account,
+      ...(q.amount ? { amount: q.amount } : {}),
+    }),
   });
   return { status: r.status, body: await json(r) };
+}
+
+export async function sep24Transaction(toml: AnchorToml, token: string, id: string) {
+  if (!toml.sep24) throw new AnchorError("no SEP-24 server");
+  const r = await fetch(`${toml.sep24.replace(/\/$/, "")}/transaction?id=${encodeURIComponent(id)}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new AnchorError(`transaction ${r.status}`, r.status);
+  return ((await json(r)).transaction ?? {}) as Record<string, string | undefined>;
 }
 
 export async function transferInfo(server: string | undefined): Promise<Record<string, unknown> | undefined> {

@@ -41,6 +41,7 @@ const app = createApp({
     return m?.status === "complete" && m.attestation && m.attestation !== "PENDING" ? m : null;
   },
   clientId: (c) => getConnInfo(c).remote.address ?? "unknown",
+  origins: (process.env.RELAYER_ALLOWED_ORIGINS ?? "http://localhost:5173").split(",").map((o) => o.trim()),
 });
 
 serve({ fetch: app.fetch, port }, () => console.log(`relayer on :${port}`));

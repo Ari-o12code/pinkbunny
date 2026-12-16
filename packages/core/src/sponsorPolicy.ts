@@ -73,7 +73,7 @@ export function checkSponsoredInvoke(tx: Transaction, limits = DEFAULT_LIMITS) {
   const call = fn.type === "hostFunctionTypeInvokeContract" ? fn.invokeContract : undefined;
   const id = call?.contractAddress.contractId?.value;
   if (!call || !id) return fail("not a contract call");
-  const target = StrKey.encodeContract(Buffer.from(id));
+  const target = StrKey.encodeContract(Uint8Array.from(id));
   const name = new TextDecoder().decode(call.functionName.bytes);
   if (target !== STELLAR.cctpForwarder || name !== "mint_and_forward") fail("only mint_and_forward is sponsored");
 }
@@ -83,10 +83,12 @@ export class SponsorMeter {
   private hits = new Map<string, number[]>();
   private day = "";
   private spent = 0;
-  constructor(
-    private readonly limits = DEFAULT_LIMITS,
-    private readonly now = () => Date.now(),
-  ) {}
+  private readonly limits: SponsorLimits;
+  private readonly now: () => number;
+  constructor(limits = DEFAULT_LIMITS, now = () => Date.now()) {
+    this.limits = limits;
+    this.now = now;
+  }
 
   /** Throws if this client or the day is over its limit; otherwise records the spend. */
   charge(clientId: string, kind: "account" | "invoke", feeStroops: number) {

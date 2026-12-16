@@ -16,3 +16,4 @@ export * from "./sponsorPolicy.js";
 export * from "./payoutAccount.js";
 export * from "./rateLimit.js";
 export * from "./signatures.js";
+export * from "./testRates.js";

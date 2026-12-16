@@ -32,6 +32,7 @@ export interface RelayerDeps {
   minAmount?: bigint; // USDC base units, 6 decimals
   maxAmount?: bigint;
   passphrase?: string;
+  origins?: string[]; // browser origins allowed to call the relayer
 }
 
 const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
@@ -60,6 +61,23 @@ export function createApp(d: RelayerDeps) {
     await next();
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Cache-Control", "no-store");
+  });
+  // Only the PinkBunny site and widget hosts may call from a browser. Rate limits still apply to everyone.
+  const origins = new Set(d.origins ?? []);
+  app.use("*", async (c, next) => {
+    const origin = c.req.header("origin");
+    const allowed = origin !== undefined && origins.has(origin);
+    if (c.req.method === "OPTIONS") {
+      if (!allowed) return c.body(null, 403);
+      c.header("Access-Control-Allow-Origin", origin);
+      c.header("Access-Control-Allow-Headers", "Content-Type");
+      c.header("Access-Control-Allow-Methods", "POST");
+      c.header("Vary", "Origin");
+      return c.body(null, 204);
+    }
+    await next();
+    if (allowed) c.header("Access-Control-Allow-Origin", origin);
+    c.header("Vary", "Origin");
   });
 
   // Step 1: the relayer builds the opening transaction. The user signs it on their device.

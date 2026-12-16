@@ -197,6 +197,9 @@ importers:
       '@cashout/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@stellar/stellar-sdk':
+        specifier: ^17.5.0
+        version: 17.5.0(debug@4.4.3)
       react:
         specifier: ^19.3.1
         version: 19.3.1

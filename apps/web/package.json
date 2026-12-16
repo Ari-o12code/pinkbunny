@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@cashout/core": "workspace:*",
+    "@stellar/stellar-sdk": "^17.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

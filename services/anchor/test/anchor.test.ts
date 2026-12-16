@@ -161,6 +161,21 @@ describe("SEP-24 withdraw", () => {
     expect((await start(app, token, { asset_code: "USDC", account: Keypair.random().publicKey() })).status).toBe(400);
   });
 
+  it("prefills the form from destination_asset and account details", async () => {
+    const { app } = setup();
+    const token = await login(app, Keypair.random());
+    const asset = { asset_code: "USDC" };
+    expect((await start(app, token, { ...asset, destination_asset: "iso4217:EUR" })).status).toBe(400);
+    expect((await start(app, token, { ...asset, bank_account_number: "0123456789" })).status).toBe(400);
+    const wrong = { ...asset, destination_asset: "iso4217:NGN", bank_account_number: "12" };
+    expect((await start(app, token, wrong)).status).toBe(400);
+    const ok = { ...asset, amount: "10", destination_asset: "iso4217:NGN", bank_account_number: "0123 456 789" };
+    const { url } = (await (await start(app, token, ok)).json()) as { url: string };
+    const html = await (await app.request(url.replace(BASE, ""))).text();
+    expect(html).toContain('<option value="NGN" selected>');
+    expect(html).toContain('value="0123456789"');
+  });
+
   it("runs the interactive form once and keeps each user's withdrawals private", async () => {
     const { app, store } = setup();
     const user = Keypair.random();

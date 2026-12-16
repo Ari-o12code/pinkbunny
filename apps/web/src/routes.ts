@@ -1,44 +1,52 @@
-// testRate values are demo placeholders, not market rates.
+import { TEST_RATES } from "@cashout/core/src/testRates";
+import { ANCHOR_DOMAIN } from "./services/config";
+
+// Rates are demo placeholders, not market rates. anchor is the SEP-24 home domain, if the route uses one.
 export type Route = {
   id: string;
   label: string;
   currency: string;
-  rail: string;
+  rail: "Bank" | "Mobile money";
   via: string;
+  anchor?: string;
   testRate: number;
 };
+
+const OWN = "PinkBunny test anchor (SEP-24)";
+const route = (r: Omit<Route, "testRate">): Route => ({ ...r, testRate: TEST_RATES[r.currency] });
+
 export const ROUTES: Route[] = [
-  {
-    id: "sdf-usd",
+  route({ id: "ngn-bank", label: "Nigerian bank", currency: "NGN", rail: "Bank", via: OWN, anchor: ANCHOR_DOMAIN }),
+  route({
+    id: "ghs-momo",
+    label: "Ghana mobile money",
+    currency: "GHS",
+    rail: "Mobile money",
+    via: OWN,
+    anchor: ANCHOR_DOMAIN,
+  }),
+  route({
+    id: "try-bank",
+    label: "Turkish bank (FAST)",
+    currency: "TRY",
+    rail: "Bank",
+    via: OWN,
+    anchor: ANCHOR_DOMAIN,
+  }),
+  route({
+    id: "usd-bank",
     label: "US bank transfer",
     currency: "USD",
     rail: "Bank",
     via: "Stellar test anchor (SEP-24)",
-    testRate: 1,
-  },
-  {
-    id: "seev-ghs",
-    label: "Ghana mobile money",
-    currency: "GHS",
-    rail: "Mobile money",
-    via: "SeevCash test anchor (SEP-6)",
-    testRate: 15.2,
-  },
-  {
-    id: "tr-try",
-    label: "Turkish bank (FAST)",
-    currency: "TRY",
-    rail: "Bank",
-    via: "TR mock anchor (SEP-6)",
-    testRate: 41.8,
-  },
-  {
-    id: "p2p-ngn",
+    anchor: "testanchor.stellar.org",
+  }),
+  route({
+    id: "ngn-p2p",
     label: "Nigerian bank via P2P",
     currency: "NGN",
     rail: "Bank",
     via: "On-chain escrow with a liquidity provider",
-    testRate: 1530,
-  },
+  }),
 ];
 export const FEE_BPS = 50; // 0.5%, matches the escrow contract's test setting

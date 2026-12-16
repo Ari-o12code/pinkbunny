@@ -6,6 +6,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
+import { TEST_RATES } from "@cashout/core/src/testRates";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface AnchorConfig {
@@ -28,10 +29,8 @@ export interface AnchorDeps {
   now?: () => number;
 }
 
-// Placeholder rates for the simulated payout, not market rates.
-export const TEST_RATES: Record<string, number> = { NGN: 1530, GHS: 15.2, TRY: 41.8 };
 export const FEE_BPS = 50;
-const CURRENCIES = Object.keys(TEST_RATES);
+export const CURRENCIES = ["NGN", "GHS", "TRY"];
 const MAX_WITHDRAW = 5000;
 const JWT_TTL = 900;
 const CHALLENGE_TTL = 300;
@@ -188,6 +187,19 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
       if (a === null || a < 1 || a > MAX_WITHDRAW) return bad(c, "amount must be between 1 and 5000");
       amountIn = String(body.amount);
     }
+    // Optional prefill from the wallet: SEP-24 destination_asset and SEP-9 account fields.
+    let currency: string | undefined;
+    if (body.destination_asset !== undefined) {
+      currency = /^iso4217:([A-Z]{3})$/.exec(String(body.destination_asset))?.[1];
+      if (!currency || !CURRENCIES.includes(currency)) return bad(c, "unsupported destination_asset");
+    }
+    const given = body.bank_account_number ?? body.mobile_number;
+    let payoutAccount: string | undefined;
+    if (given !== undefined) {
+      if (!currency) return bad(c, "destination_asset is required with account details");
+      if (accountError(currency, String(given))) return bad(c, "invalid account details");
+      payoutAccount = normalizeAccount(String(given));
+    }
     const id = randomUUID();
     const token = randomBytes(24).toString("base64url");
     const w: Withdrawal = {
@@ -195,6 +207,8 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
       account: s.sub,
       status: "incomplete",
       amountIn,
+      currency,
+      payoutAccount,
       memo: randomBytes(12).toString("hex"),
       interactiveTokenHash: sha256(token),
       interactiveExpires: now() + INTERACTIVE_TTL * 1000,
@@ -272,13 +286,13 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
 
   const form = (w: Withdrawal, token: string, err = "", values: Record<string, string> = {}) => {
     const opts = CURRENCIES.map(
-      (cur) => `<option value="${cur}"${values.currency === cur ? " selected" : ""}>${cur}</option>`,
+      (cur) => `<option value="${cur}"${(values.currency ?? w.currency) === cur ? " selected" : ""}>${cur}</option>`,
     ).join("");
     const hints = CURRENCIES.map((cur) => `${cur}: ${esc(accountHint(cur))}`).join("<br>");
     return `${err ? `<p role="alert">${esc(err)}</p>` : ""}<form method="post" action="/sep24/webapp/${esc(w.id)}?token=${esc(token)}">
 <label>Amount (USDC)<br><input name="amount" inputmode="decimal" maxlength="15" value="${esc(values.amount ?? w.amountIn ?? "")}" required></label><br><br>
 <label>Pay out in<br><select name="currency">${opts}</select></label><br><br>
-<label>Account or mobile number<br><input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? "")}" required></label>
+<label>Account or mobile number<br><input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required></label>
 <p><small>${hints}</small></p>
 <button type="submit">Continue</button></form>`;
   };

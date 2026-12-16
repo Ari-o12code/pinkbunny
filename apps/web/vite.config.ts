@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 // Hosts the app may call; nothing else loads or connects.
-const CONNECT = [
+const BASE_CONNECT = [
   "https://horizon-testnet.stellar.org",
   "https://soroban-testnet.stellar.org",
   "https://friendbot.stellar.org",
@@ -11,28 +11,37 @@ const CONNECT = [
   "https://testanchor.stellar.org",
 ];
 
-export const CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  `connect-src 'self' ${CONNECT.join(" ")}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join("; ");
+// Our anchor and relayer come from the build environment.
+export function connectHosts(env: Record<string, string | undefined>) {
+  const anchor = env.VITE_ANCHOR_DOMAIN ?? "localhost:8787";
+  const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(anchor);
+  const relayer = new URL(env.VITE_RELAYER_URL ?? "http://localhost:8788").origin;
+  return [...BASE_CONNECT, `${local ? "http" : "https"}://${anchor}`, relayer];
+}
+
+export const cspFor = (connect: string[]) =>
+  [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    `connect-src 'self' ${connect.join(" ")}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
 
 // Build only: the dev server injects inline scripts for hot reload.
-const csp = (): Plugin => ({
+const csp = (policy: string): Plugin => ({
   name: "csp",
   apply: "build",
   transformIndexHtml: (html) =>
     html.replace(
       '<meta charset="UTF-8" />',
-      `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`,
+      `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`,
     ),
 });
 
-export default defineConfig({
-  plugins: [react(), csp()],
-});
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), csp(cspFor(connectHosts(loadEnv(mode, process.cwd(), "VITE_"))))],
+}));
