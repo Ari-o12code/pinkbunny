@@ -136,6 +136,16 @@ describe("Paystack transfer approval", () => {
     );
   });
 
+  it("approves a payout that completed moments before Paystack asked", async () => {
+    const paid = await store({
+      status: "completed",
+      externalTxId: `pinkbunny-${id}`,
+      completedAt: new Date(0).toISOString(),
+    });
+    expect(await approvesTransfers(paid, { reference: `pinkbunny-${id}`, amount }, 5_000)).toBe(true);
+    expect(await approvesTransfers(paid, { reference: `pinkbunny-${id}`, amount: amount - 1 }, 5_000)).toBe(false);
+  });
+
   it("rejects anything else", async () => {
     const s = await store();
     expect(await approvesTransfers(s, { reference: `pinkbunny-${id}`, amount: amount + 1 })).toBe(false);
@@ -148,6 +158,14 @@ describe("Paystack transfer approval", () => {
     expect(
       await approvesTransfers(await store({ status: "completed" }), { reference: `pinkbunny-${id}`, amount }),
     ).toBe(false);
+    const old = {
+      status: "completed" as const,
+      externalTxId: `pinkbunny-${id}`,
+      completedAt: new Date(0).toISOString(),
+    };
+    expect(await approvesTransfers(await store(old), { reference: `pinkbunny-${id}`, amount }, 11 * 60_000)).toBe(
+      false,
+    );
     expect(await approvesTransfers(await store({ currency: "GHS" }), { reference: `pinkbunny-${id}`, amount })).toBe(
       false,
     );

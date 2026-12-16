@@ -48,11 +48,14 @@ const PAYSTACK = "https://api.paystack.co";
 const REFERENCE = /^pinkbunny-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const reference = (w: Withdrawal) => `pinkbunny-${w.id}`.toLowerCase();
 
+// Paystack asks for approval after the transfer call returns, so the payout may already read completed.
+const APPROVAL_WINDOW_MS = 10 * 60_000;
+
 /**
- * Paystack transfer approval: every transfer in the payload must be one this anchor is paying right now,
+ * Paystack transfer approval: every transfer in the payload must be one this anchor is paying or just paid,
  * for the exact amount. Paystack posts the payload it was sent; a bulk payload carries a transfers list.
  */
-export async function approvesTransfers(store: Store, payload: unknown): Promise<boolean> {
+export async function approvesTransfers(store: Store, payload: unknown, now = Date.now()): Promise<boolean> {
   const body = payload as { transfers?: unknown };
   const items = Array.isArray(body?.transfers) ? body.transfers : [payload];
   if (items.length === 0 || items.length > 50) return false;
@@ -60,7 +63,10 @@ export async function approvesTransfers(store: Store, payload: unknown): Promise
     const { reference: ref, amount } = (item ?? {}) as { reference?: unknown; amount?: unknown };
     const id = typeof ref === "string" ? REFERENCE.exec(ref)?.[1] : undefined;
     const w = id && (await store.get(id));
-    if (!w || w.status !== "pending_anchor" || w.currency !== "NGN" || !w.amountIn) return false;
+    if (!w || w.currency !== "NGN" || !w.amountIn) return false;
+    const justPaid =
+      w.status === "completed" && w.externalTxId === ref && now - Date.parse(w.completedAt ?? "") < APPROVAL_WINDOW_MS;
+    if (w.status !== "pending_anchor" && !justPaid) return false;
     if (Number(amount) !== payoutMinor(w.amountIn, "NGN")) return false;
   }
   return true;
