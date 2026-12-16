@@ -7,6 +7,10 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    ignore:
+      # v3 is a rewrite of the Solana client. Moving to it is planned work, not a bump.
+      - dependency-name: "@solana/web3.js"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: cargo
     directory: /contracts/escrow
     schedule: { interval: weekly }
