@@ -1,7 +1,7 @@
 name: anchor-check
-# Manual only: it depends on Stellar testnet and public anchors.
-# Starts our anchor with throwaway keys, then checks it and the public test anchors.
-on: workflow_dispatch
+# Starts our anchor with throwaway keys and checks it on testnet. Only our anchor decides the result.
+# Public test anchors are reported in the summary and never fail the run.
+on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:

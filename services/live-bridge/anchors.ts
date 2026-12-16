@@ -21,6 +21,24 @@ const errText = (e: unknown) => {
   return ((e instanceof Error ? e.message : String(e)) + cause).replace(/\s+/g, " ").slice(0, 200);
 };
 
+// Testnet services drop the odd request, so setup and our own check get three tries.
+async function retry<T>(what: string, fn: () => Promise<T>, ok: (v: T) => boolean = () => true): Promise<T> {
+  let last: unknown;
+  for (let i = 1; i <= 3; i++) {
+    try {
+      const v = await fn();
+      if (ok(v) || i === 3) return v;
+      log(`${what}: try ${i} failed, retrying`);
+    } catch (e) {
+      last = e;
+      if (i === 3) break;
+      log(`${what}: try ${i} failed (${errText(e)}), retrying`);
+    }
+    await new Promise((r) => setTimeout(r, 5000 * i));
+  }
+  throw last;
+}
+
 type Withdrawals = Record<string, { enabled?: boolean; types?: Record<string, unknown> }>;
 
 function pickAsset(info: Record<string, unknown> | undefined, toml: AnchorToml): string | undefined {
@@ -102,20 +120,36 @@ async function main() {
   const horizon = new Horizon.Server(STELLAR.horizon);
   const sponsor = Keypair.random();
   const user = Keypair.random();
-  const f = await fetch(`https://friendbot.stellar.org/?addr=${sponsor.publicKey()}`);
-  if (!f.ok) throw new Error(`friendbot ${f.status}`);
-  const tx = buildSponsoredAccountTx({
-    sponsor: new Account(sponsor.publicKey(), (await horizon.loadAccount(sponsor.publicKey())).sequence),
-    newAccount: user.publicKey(),
+  await retry("friendbot", async () => {
+    const f = await fetch(`https://friendbot.stellar.org/?addr=${sponsor.publicKey()}`);
+    // A retry after a funding that did land gets 400, and the account check below settles it.
+    if (!f.ok && f.status !== 400) throw new Error(`friendbot ${f.status}`);
   });
-  tx.sign(sponsor, user);
-  await horizon.submitTransaction(tx);
+  await retry("sponsored account", async () => {
+    if (
+      await horizon.loadAccount(user.publicKey()).then(
+        () => true,
+        () => false,
+      )
+    )
+      return;
+    const tx = buildSponsoredAccountTx({
+      sponsor: new Account(sponsor.publicKey(), (await horizon.loadAccount(sponsor.publicKey())).sequence),
+      newAccount: user.publicKey(),
+    });
+    tx.sign(sponsor, user);
+    await horizon.submitTransaction(tx);
+  });
   log(`sponsored account ${user.publicKey()} ready with 0 XLM`);
 
   const rows = [];
   let ownRow: Record<string, string> | undefined;
   if (OWN) {
-    ownRow = await check(OWN, user, true);
+    ownRow = await retry(
+      "our anchor",
+      () => check(OWN, user, true),
+      (r) => !r.error,
+    );
     log(JSON.stringify(ownRow));
     rows.push(ownRow);
   }
