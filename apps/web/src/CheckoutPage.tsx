@@ -16,6 +16,7 @@ const post = (e: CheckoutEvent | { event: "ready" } | { event: "resize"; height:
 
 export default function CheckoutPage() {
   useEffect(() => {
+    if (!host) document.body.classList.add("standalone");
     post({ event: "ready" });
     const ro = new ResizeObserver(() => post({ event: "resize", height: document.body.scrollHeight }));
     ro.observe(document.body);
@@ -31,6 +32,7 @@ export default function CheckoutPage() {
       <section className="card" aria-live="polite">
         <Checkout order={order} onEvent={post} />
       </section>
+      <p className="fine">Network fees are covered. You confirm once in your wallet.</p>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { CashOut } from "./CashOut";
 import { Illustration } from "./Illustration";
 
 const STEPS = [
-  "Send USDC from Solana, Base, Ethereum or a Stellar wallet.",
+  "Send USDC from Solana, Base or Ethereum, or USDC and XLM from a Stellar wallet.",
   "It settles on Stellar. Fees are covered for you.",
   "Cash lands in your bank or mobile money account.",
 ];
@@ -21,10 +21,7 @@ export default function App() {
       <main className="grid">
         <section className="hero">
           <h1>{TAGLINE}</h1>
-          <p>
-            Send USDC from Solana, Base or Ethereum, or USDC and XLM from a Stellar wallet. Pick your bank or mobile
-            money account and confirm once. You don't need a Stellar wallet to start.
-          </p>
+          <p>Pick your bank or mobile money account and confirm once. You don't need a Stellar wallet to start.</p>
           <Illustration />
           <ol className="how">
             {STEPS.map((s) => (
