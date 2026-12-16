@@ -18,6 +18,8 @@ pub enum Error {
     WrongState = 6,
     TooEarly = 7,
     TooLate = 8,
+    SameParty = 9,
+    BadTimeout = 10,
 }
 
 #[contracttype]
@@ -78,6 +80,8 @@ pub struct Settled {
 }
 
 const MAX_FEE_BPS: u32 = 500; // 5% hard ceiling
+const MIN_TIMEOUT: u64 = 60;
+const MAX_TIMEOUT: u64 = 7 * 24 * 3600;
 const DAY_LEDGERS: u32 = 17_280;
 
 #[contract]
@@ -104,6 +108,12 @@ fn save(e: &Env, id: u64, o: &Order) {
         .extend_ttl(&Key::Order(id), 30 * DAY_LEDGERS, 60 * DAY_LEDGERS);
 }
 
+/// Fee rounded up, so splitting an order cannot dodge it.
+pub fn fee_for(amount: i128, fee_bps: u32) -> Option<i128> {
+    let n = amount.checked_mul(fee_bps as i128)?;
+    Some((n + 9_999) / 10_000)
+}
+
 fn pay_out(e: &Env, c: &Config, o: &Order) {
     let t = token::Client::new(e, &c.token);
     let me = e.current_contract_address();
@@ -115,7 +125,8 @@ fn pay_out(e: &Env, c: &Config, o: &Order) {
 
 #[contractimpl]
 impl Escrow {
-    pub fn init(
+    /// Config is set at deploy, so no one can claim the contract first.
+    pub fn __constructor(
         e: Env,
         admin: Address,
         token: Address,
@@ -123,13 +134,12 @@ impl Escrow {
         fee_bps: u32,
         timeout_secs: u64,
     ) {
-        if e.storage().instance().has(&Key::Config) {
-            panic_with_error!(&e, Error::AlreadyInitialized);
-        }
         if fee_bps > MAX_FEE_BPS {
             panic_with_error!(&e, Error::BadFee);
         }
-        admin.require_auth();
+        if !(MIN_TIMEOUT..=MAX_TIMEOUT).contains(&timeout_secs) {
+            panic_with_error!(&e, Error::BadTimeout);
+        }
         e.storage().instance().set(
             &Key::Config,
             &Config {
@@ -154,7 +164,11 @@ impl Escrow {
         if amount <= 0 {
             panic_with_error!(&e, Error::BadAmount);
         }
-        let fee = amount * c.fee_bps as i128 / 10_000;
+        if user == lp {
+            panic_with_error!(&e, Error::SameParty);
+        }
+        let fee =
+            fee_for(amount, c.fee_bps).unwrap_or_else(|| panic_with_error!(&e, Error::BadAmount));
         token::Client::new(&e, &c.token).transfer(&user, e.current_contract_address(), &amount);
         let id: u64 = e.storage().instance().get(&Key::NextId).unwrap_or(0);
         e.storage().instance().set(&Key::NextId, &(id + 1));
