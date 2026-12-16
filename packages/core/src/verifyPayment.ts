@@ -1,4 +1,4 @@
-// Merchant side: confirms on Horizon that a Stellar wallet payment paid the order. Bridged mints are Soroban calls and are not covered.
+// Merchant side: confirms on Horizon that a Stellar wallet payment or a bridged CCTP mint paid the order.
 import { STELLAR } from "./constants.js";
 
 type Fetch = typeof fetch;
@@ -17,6 +17,16 @@ interface HorizonOp {
   asset_code?: string;
   asset_issuer?: string;
   transaction_successful?: boolean;
+  asset_balance_changes?: BalanceChange[];
+}
+
+interface BalanceChange {
+  type: string;
+  from?: string;
+  to?: string;
+  amount: string;
+  asset_code?: string;
+  asset_issuer?: string;
 }
 
 const seven = (s: string) => {
@@ -45,12 +55,15 @@ export async function verifyStellarPayment(
   const o = await f(`${horizon}/transactions/${hash}/operations?limit=200`);
   if (!o.ok) throw new Error(`Horizon ${o.status}`);
   const ops = ((await o.json()) as { _embedded: { records: HorizonOp[] } })._embedded.records;
-  const paid = ops
-    .filter(
-      (op) =>
-        PAYS.has(op.type) && op.to === want.to && op.asset_code === "USDC" && op.asset_issuer === STELLAR.usdcIssuer,
-    )
-    .reduce((sum, op) => sum + (seven(op.amount ?? "") ?? 0n), 0n);
+  const isUsdc = (a: { asset_code?: string; asset_issuer?: string }) =>
+    a.asset_code === "USDC" && a.asset_issuer === STELLAR.usdcIssuer;
+  const payments = ops.filter((op) => PAYS.has(op.type) && op.to === want.to && isUsdc(op));
+  // A bridged payment is the forwarder passing freshly minted USDC on to the merchant.
+  const forwarded = ops
+    .filter((op) => op.type === "invoke_host_function")
+    .flatMap((op) => op.asset_balance_changes ?? [])
+    .filter((c) => c.type === "transfer" && c.from === STELLAR.cctpForwarder && c.to === want.to && isUsdc(c));
+  const paid = [...payments, ...forwarded].reduce((sum, x) => sum + (seven(x.amount ?? "") ?? 0n), 0n);
   if (paid !== amount) problems.push(`paid ${paid} of ${amount} in 7-decimal USDC units`);
   return problems;
 }

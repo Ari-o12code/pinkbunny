@@ -39,4 +39,28 @@ describe("verifyStellarPayment", () => {
     expect((await verifyStellarPayment(H, { to: M, amount: "2" }, "h", failed))[0]).toBe("transaction failed");
     expect(await verifyStellarPayment("0xabc", { to: M, amount: "2" })).toEqual(["not a transaction hash"]);
   });
+
+  it("accepts a bridged payment the forwarder passed on to the merchant", async () => {
+    const minted = { type: "mint", to: STELLAR.cctpForwarder, amount: "2.0000000", ...usdc };
+    const sent = { type: "transfer", from: STELLAR.cctpForwarder, to: M, amount: "2.0000000", ...usdc };
+    const f = horizon({ successful: true, memo_type: "none" }, [
+      { type: "invoke_host_function", asset_balance_changes: [minted, sent] },
+    ]);
+    expect(await verifyStellarPayment(H, { to: M, amount: "2" }, "h", f)).toEqual([]);
+  });
+
+  it("ignores transfers that did not come from the forwarder", async () => {
+    const f = horizon({ successful: true, memo_type: "none" }, [
+      {
+        type: "invoke_host_function",
+        asset_balance_changes: [
+          { type: "transfer", from: "COTHER", to: M, amount: "2.0000000", ...usdc },
+          { type: "mint", to: M, amount: "2.0000000", ...usdc },
+        ],
+      },
+    ]);
+    expect(await verifyStellarPayment(H, { to: M, amount: "2" }, "h", f)).toEqual([
+      "paid 0 of 20000000 in 7-decimal USDC units",
+    ]);
+  });
 });
