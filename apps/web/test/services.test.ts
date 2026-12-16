@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  Account,
-  Asset,
-  BASE_FEE,
-  Keypair,
-  Operation,
-  TransactionBuilder,
-} from "@stellar/stellar-sdk";
+import { Account, Asset, BASE_FEE, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
 import { buildSponsoredAccountTx } from "@cashout/core/src/sponsor";
 import { signedBy } from "@cashout/core/src/signatures";
