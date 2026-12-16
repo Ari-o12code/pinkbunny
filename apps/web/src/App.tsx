@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { units6ToString } from "@cashout/core/src/amount";
+import { runCashOut, stagesFor, type StageId } from "./services/flow";
 import { APP_NAME, TAGLINE } from "./brand";
 import { BunnyMark } from "./BunnyMark";
 import { FEE_BPS, ROUTES } from "./routes";
@@ -7,15 +9,26 @@ import { CHAINS, type SourceChain } from "./chains";
 import { accountError, accountHint, amountError, feeFor, formatUsdc, normalizeAccount, parseUsdc } from "./validate";
 
 type Step = "form" | "review" | "track";
-const stagesFor = (c: SourceChain) =>
-  c.kind === "native"
-    ? ["USDC leaves your Stellar wallet", "Payout partner receives it", "Payout sent to your account"]
-    : [
-        `USDC leaves your ${c.label} wallet`,
-        "Circle confirms the transfer",
-        "USDC arrives on Stellar",
-        "Payout sent to your account",
-      ];
+const stageLabel = (id: StageId, c: SourceChain) =>
+  ({
+    connect: `Connect ${c.wallet}`,
+    account: `Open your ${APP_NAME} Stellar account`,
+    details: "Add your payout details",
+    send: `Send USDC from ${c.label}`,
+    bridge: "Circle moves it to Stellar",
+    pay: "Pay the payout partner on Stellar",
+    payout: "Payout sent to your account",
+  })[id];
+
+interface Run {
+  stages: StageId[];
+  at: number;
+  note: string;
+  error: string;
+  detailsUrl: string;
+  done: boolean;
+}
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 
 export default function App() {
   const [chainId, setChainId] = useState(CHAINS[0].id);
@@ -23,10 +36,9 @@ export default function App() {
   const [routeId, setRouteId] = useState(ROUTES[0].id);
   const [account, setAccount] = useState("");
   const [step, setStep] = useState<Step>("form");
-  const [stage, setStage] = useState(0);
+  const [run, setRun] = useState<Run | null>(null);
   const route = ROUTES.find((r) => r.id === routeId)!;
   const chain = CHAINS.find((c) => c.id === chainId)!;
-  const stages = stagesFor(chain);
 
   const q = useMemo(() => {
     const units = parseUsdc(amount) ?? 0n;
@@ -37,11 +49,43 @@ export default function App() {
   const accountErr = accountError(route.currency, account);
   const valid = !amountErr && !accountErr;
 
-  function start() {
+  async function start() {
+    if (!route.anchor) return;
+    // Opened during the click so popup blockers allow it. The anchor's page loads here once it is ready.
+    const popup = window.open("about:blank", "pinkbunny-details", "popup,width=480,height=720");
+    if (popup) {
+      popup.opener = null;
+      popup.document.title = "Payout details";
+      popup.document.body.textContent = "Getting your payout details ready…";
+    }
+    const stages = stagesFor(chain.kind);
+    setRun({ stages, at: 0, note: "", error: "", detailsUrl: "", done: false });
     setStep("track");
-    setStage(0);
-    // Demo timing until the live bridge is wired in.
-    stages.forEach((_, i) => setTimeout(() => setStage(i + 1), 1400 * (i + 1)));
+    const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
+    try {
+      const { liveDeps } = await import("./services/live");
+      await runCashOut(
+        {
+          chain,
+          anchor: route.anchor,
+          amount: units6ToString(q.units),
+          currency: route.currency,
+          account: normalizeAccount(account),
+          mobile: route.rail === "Mobile money",
+          popup,
+        },
+        await liveDeps(),
+        {
+          stage: (id) => update({ at: stages.indexOf(id), note: "" }),
+          note: (note) => update({ note }),
+          detailsUrl: (detailsUrl) => update({ detailsUrl }),
+        },
+      );
+      update({ at: stages.length, done: true, note: "" });
+    } catch (e) {
+      popup?.close();
+      update({ error: message(e) });
+    }
   }
 
   return (
@@ -154,24 +198,37 @@ export default function App() {
                   {fmt(q.receive)} {route.currency}
                 </dd>
               </dl>
-              <button onClick={start}>Confirm in {chain.wallet}</button>
+              {route.anchor ? (
+                <button onClick={start}>Confirm in {chain.wallet}</button>
+              ) : (
+                <p className="err">The P2P route is not open on testnet yet. Pick another payout for now.</p>
+              )}
               <button className="ghost" onClick={() => setStep("form")}>
                 Back
               </button>
             </div>
           )}
 
-          {step === "track" && (
+          {step === "track" && run && (
             <div>
-              <h2>{stage >= stages.length ? "Money sent" : "On its way"}</h2>
+              <h2>{run.done ? "Money sent" : run.error ? "Stopped" : "On its way"}</h2>
               <ol className="stages">
-                {stages.map((s, i) => (
-                  <li key={s} className={i < stage ? "done" : i === stage ? "now" : ""}>
-                    {s}
+                {run.stages.map((id, i) => (
+                  <li key={id} className={i < run.at ? "done" : i === run.at && !run.error ? "now" : ""}>
+                    {stageLabel(id, chain)}
                   </li>
                 ))}
               </ol>
-              {stage >= stages.length && <button onClick={() => setStep("form")}>Send another</button>}
+              {run.note && !run.error && <p>{run.note}</p>}
+              {run.detailsUrl && !run.error && run.at === run.stages.indexOf("details") && (
+                <p>
+                  <a href={run.detailsUrl} target="_blank" rel="noopener noreferrer">
+                    Open the payout details
+                  </a>
+                </p>
+              )}
+              {run.error && <p className="err">{run.error}</p>}
+              {(run.done || run.error) && <button onClick={() => setStep("form")}>Send another</button>}
             </div>
           )}
         </section>

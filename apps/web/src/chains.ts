@@ -5,5 +5,5 @@ export const CHAINS: SourceChain[] = [
   { id: "solana", label: "Solana", wallet: "Phantom", kind: "bridge" },
   { id: "base", label: "Base", wallet: "your wallet", kind: "bridge" },
   { id: "ethereum", label: "Ethereum", wallet: "your wallet", kind: "bridge" },
-  { id: "stellar", label: "Stellar", wallet: "your Stellar wallet", kind: "native" },
+  { id: "stellar", label: "Stellar", wallet: "Freighter", kind: "native" },
 ];

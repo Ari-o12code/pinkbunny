@@ -197,6 +197,9 @@ importers:
       '@cashout/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@solana/web3.js':
+        specifier: ^3.2.1
+        version: 3.2.1(typescript@7.0.2)
       '@stellar/freighter-api':
         specifier: ^6.0.1
         version: 6.0.1
