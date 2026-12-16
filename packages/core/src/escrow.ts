@@ -8,6 +8,13 @@ export const ESCROW_FEE_BPS = 50;
 export const ESCROW_TIMEOUT_SECS = 3600;
 const MAX_OPEN_UNITS = 5000n * 10_000_000n; // 5000 USDC, 7 decimals
 
+/** USDC amount as Stellar base units (7 decimals), or null if it is not a plain amount up to 9999. */
+export function usdcUnits7(s: string): bigint | null {
+  if (!/^\d{1,4}(\.\d{1,7})?$/.test(s)) return null;
+  const [w, f = ""] = s.split(".");
+  return BigInt(w) * 10_000_000n + BigInt(f.padEnd(7, "0"));
+}
+
 export interface EscrowOpen {
   user: string;
   lp: string;

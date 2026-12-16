@@ -22,6 +22,7 @@ import {
   checkEscrowCall,
   DEFAULT_LIMITS,
   escrowOp,
+  usdcUnits7,
   checkSponsoredAccountTx,
   checkSponsoredInvoke,
   checkSponsoredPayment,
@@ -57,11 +58,6 @@ const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const EVM_HASH = /^0x[0-9a-fA-F]{64}$/;
 const PAYMENT_BASE_FEE = "1000"; // stroops per operation, inner payment plus the bump
 const MAX_PAYMENT_FEE = 200_000;
-const USDC7 = /^\d{1,4}(\.\d{1,7})?$/;
-const units7 = (s: string) => {
-  const [w, f = ""] = s.split(".");
-  return BigInt(w) * 10_000_000n + BigInt(f.padEnd(7, "0"));
-};
 const validHash = (domain: number, h: string) => (domain === DOMAIN.solana ? SOLANA_SIG : EVM_HASH).test(h);
 
 export function createApp(d: RelayerDeps) {
@@ -203,7 +199,7 @@ export function createApp(d: RelayerDeps) {
     if (!StrKey.isValidEd25519PublicKey(account)) return bad(c, "invalid account");
     let op: ReturnType<typeof escrowOp>;
     if (b.fn === "open") {
-      const amount = typeof b.amount === "string" && USDC7.test(b.amount) ? units7(b.amount) : null;
+      const amount = typeof b.amount === "string" ? usdcUnits7(b.amount) : null;
       const ref = typeof b.payout_ref === "string" && /^[0-9a-f]{64}$/.test(b.payout_ref) ? b.payout_ref : null;
       if (amount === null || !ref || typeof b.lp !== "string") return bad(c, "invalid order");
       op = escrowOp(escrow.contract, "open", { user: account, lp: b.lp, amount, payoutRef: Buffer.from(ref, "hex") });
