@@ -44,6 +44,8 @@ describe("payout rails", () => {
 
   it("refuses anything but a test key", () => {
     expect(() => paystackRail("sk_live_x")).toThrow(/test key/);
+    expect(() => paystackRail("rk_live_x")).toThrow(/test key/);
+    expect(() => paystackRail("rk_test_x")).not.toThrow();
     expect(railFromEnv({})).toBe(simulatedRail);
     expect(railFromEnv({ PAYSTACK_SECRET_KEY: "sk_test_x" })).not.toBe(simulatedRail);
   });

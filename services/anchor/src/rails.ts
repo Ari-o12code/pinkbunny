@@ -35,7 +35,8 @@ export const simulatedRail: Rail = {
 const PAYSTACK = "https://api.paystack.co";
 
 export function paystackRail(secret: string, get: typeof fetch = fetch, fallback: Rail = simulatedRail): Rail {
-  if (!secret.startsWith("sk_test_")) throw new Error("PAYSTACK_SECRET_KEY must be a test key");
+  // Test mode only: a legacy secret key or a restricted key.
+  if (!/^(sk|rk)_test_/.test(secret)) throw new Error("PAYSTACK_SECRET_KEY must be a test key");
   let banks: Promise<Bank[]> | undefined;
 
   const call = async <T>(path: string, body?: unknown): Promise<T> => {
@@ -57,6 +58,7 @@ export function paystackRail(secret: string, get: typeof fetch = fetch, fallback
         .then((list) => list.filter((b) => b.active !== false).map(({ name, code }) => ({ name, code })))
         .catch((e: unknown) => {
           banks = undefined;
+          console.error(`paystack bank list failed: ${(e as Error).message}`);
           throw e;
         });
       return banks;
