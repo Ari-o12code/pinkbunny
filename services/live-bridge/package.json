@@ -5,7 +5,8 @@
   "scripts": {
     "start": "tsx --env-file-if-exists=.env run.ts",
     "keys": "tsx keys.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "anchors": "tsx anchors.ts"
   },
   "dependencies": {
     "@cashout/core": "workspace:*",
