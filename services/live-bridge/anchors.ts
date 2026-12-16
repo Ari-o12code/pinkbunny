@@ -1,4 +1,5 @@
 // Anchor check: a sponsored 0-XLM account signs in to each test anchor and starts a USDC withdrawal.
+// OWN_ANCHOR (host:port, http) is our anchor and must pass. Public anchors are reported only.
 import { appendFileSync } from "node:fs";
 import { Account, Horizon, Keypair } from "@stellar/stellar-sdk";
 import {
@@ -12,7 +13,8 @@ import {
   type AnchorToml,
 } from "@cashout/core";
 
-const ANCHORS = ["testanchor.stellar.org", "anchor.seevcash.com", "tr-mock-anchor.fly.dev"];
+const PUBLIC_ANCHORS = ["testanchor.stellar.org", "anchor.seevcash.com"];
+const OWN = process.env.OWN_ANCHOR;
 const log = (s: string) => console.log(`[anchors] ${s}`);
 const errText = (e: unknown) => {
   const cause = e instanceof Error && e.cause instanceof Error ? ` (${e.cause.message})` : "";
@@ -28,10 +30,22 @@ function pickAsset(info: Record<string, unknown> | undefined, toml: AnchorToml):
   return enabled[0] ?? (toml.currencies.includes("USDC") ? "USDC" : undefined);
 }
 
-async function check(domain: string, user: Keypair) {
-  const row: Record<string, string> = { anchor: domain };
+// Fills our interactive form and checks the withdrawal waits for the user's USDC.
+async function finishOwn(toml: AnchorToml, token: string, url: string, id: string) {
+  const form = new URLSearchParams({ amount: "1", currency: "NGN", payout_account: "0123456789" });
+  const post = await fetch(url, { method: "POST", body: form, redirect: "manual" });
+  if (post.status !== 200) throw new Error(`form ${post.status}`);
+  const r = await fetch(`${toml.sep24}/transaction?id=${id}`, { headers: { authorization: `Bearer ${token}` } });
+  const { transaction: t } = (await r.json()) as { transaction?: Record<string, unknown> };
+  if (t?.status !== "pending_user_transfer_start" || !t.withdraw_anchor_account || !t.withdraw_memo)
+    throw new Error(`status ${String(t?.status)}`);
+  return String(t.status);
+}
+
+async function check(domain: string, user: Keypair, own = false) {
+  const row: Record<string, string> = { anchor: own ? `${domain} (ours)` : domain };
   try {
-    const toml = await readAnchorToml(domain);
+    const toml = await readAnchorToml(domain, { allowHttp: own });
     row.seps = [toml.webAuth && "10", toml.sep6 && "6", toml.sep12 && "12", toml.sep24 && "24", toml.sep38 && "38"]
       .filter(Boolean)
       .join(",");
@@ -73,6 +87,11 @@ async function check(domain: string, user: Keypair) {
     ]
       .filter(Boolean)
       .join(" ");
+    if (own) {
+      if (res.status !== 200 || typeof res.body.url !== "string" || typeof res.body.id !== "string")
+        throw new Error(`withdraw ${res.status}`);
+      row.flow = await finishOwn(toml, token, res.body.url, res.body.id);
+    }
   } catch (e) {
     row.error = errText(e);
   }
@@ -94,20 +113,27 @@ async function main() {
   log(`sponsored account ${user.publicKey()} ready with 0 XLM`);
 
   const rows = [];
-  for (const a of ANCHORS) {
+  let ownRow: Record<string, string> | undefined;
+  if (OWN) {
+    ownRow = await check(OWN, user, true);
+    log(JSON.stringify(ownRow));
+    rows.push(ownRow);
+  }
+  for (const a of PUBLIC_ANCHORS) {
     const r = await check(a, user);
     log(JSON.stringify(r));
     rows.push(r);
   }
 
-  const cols = ["anchor", "seps", "asset", "sep10", "wrongSig", "withdraw", "reply", "error"];
+  const cols = ["anchor", "seps", "asset", "sep10", "wrongSig", "withdraw", "flow", "reply", "error"];
   const table = [
     `| ${cols.join(" | ")} |`,
     `| ${cols.map(() => "---").join(" | ")} |`,
     ...rows.map((r) => `| ${cols.map((c) => r[c as keyof typeof r] ?? "").join(" | ")} |`),
   ].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Anchor check\n${table}\n`);
-  if (rows.some((r) => r.error || r.wrongSig !== "refused")) process.exitCode = 1;
+  // Only our anchor decides the result. A public anchor being down is not our failure.
+  if (ownRow && (ownRow.error || ownRow.wrongSig !== "refused" || !ownRow.flow)) process.exitCode = 1;
 }
 
 main().catch((e) => {
