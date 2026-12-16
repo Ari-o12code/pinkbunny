@@ -32,7 +32,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     ({
       connect: `Connect ${chain.wallet}`,
       send: `Send USDC from ${chain.label}`,
-      bridge: "Circle moves it to Stellar",
+      bridge: "Processing on Stellar",
       pay: "Pay on Stellar",
     })[id];
 

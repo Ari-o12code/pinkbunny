@@ -14,7 +14,7 @@ const stageLabel = (id: StageId, c: SourceChain, p2p: boolean) =>
     account: `Open your ${APP_NAME} Stellar account`,
     details: "Add your payout details",
     send: `Send USDC from ${c.label}`,
-    bridge: "Circle moves it to Stellar",
+    bridge: "Processing on Stellar",
     pay: "Pay the payout partner on Stellar",
     lock: "Lock your USDC in the escrow",
     payout: p2p ? "A liquidity provider pays your bank" : "Payout sent to your account",
@@ -236,7 +236,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             <label>
               Bank
               <div className="field">
-                <select value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
+                <select required value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
                   <option value="">Choose your bank</option>
                   {banks.map((b) => (
                     <option key={b.code} value={b.code}>
