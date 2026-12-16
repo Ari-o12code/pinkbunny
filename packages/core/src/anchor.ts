@@ -37,8 +37,8 @@ export class AnchorError extends Error {
 // Returns a SEP-10 JWT. Checks the challenge before signing it.
 export async function sep10Token(domain: string, toml: AnchorToml, signer: Keypair, account = signer.publicKey()) {
   if (!toml.webAuth || !toml.signingKey) throw new AnchorError("no SEP-10 in stellar.toml");
-  const c = await fetch(`${toml.webAuth}?account=${account}`);
-  if (!c.ok) throw new AnchorError(`challenge ${c.status}`, c.status);
+  const c = await fetch(`${toml.webAuth}?account=${account}&home_domain=${domain}`);
+  if (!c.ok) throw new AnchorError(`challenge ${c.status}: ${(await c.text()).slice(0, 120)}`, c.status);
   const { transaction, network_passphrase } = (await c.json()) as { transaction: string; network_passphrase?: string };
   const passphrase = network_passphrase ?? STELLAR.passphrase;
   const { tx } = WebAuth.readChallengeTx(transaction, toml.signingKey, passphrase, domain, new URL(toml.webAuth).host);

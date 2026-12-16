@@ -14,7 +14,10 @@ import {
 
 const ANCHORS = ["testanchor.stellar.org", "anchor.seevcash.com", "tr-mock-anchor.fly.dev"];
 const log = (s: string) => console.log(`[anchors] ${s}`);
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
+const errText = (e: unknown) => {
+  const cause = e instanceof Error && e.cause instanceof Error ? ` (${e.cause.message})` : "";
+  return ((e instanceof Error ? e.message : String(e)) + cause).replace(/\s+/g, " ").slice(0, 200);
+};
 
 type Withdrawals = Record<string, { enabled?: boolean; types?: Record<string, unknown> }>;
 
