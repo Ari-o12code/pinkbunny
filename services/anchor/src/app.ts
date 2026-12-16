@@ -1,4 +1,4 @@
-// Test anchor: SEP-1, SEP-10 and SEP-24 withdrawals to NGN, GHS and TRY. Payouts are simulated.
+// Test anchor: SEP-1, SEP-10 and SEP-24 withdrawals to NGN, GHS and TRY. NGN can pay out through Paystack test mode.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
@@ -7,6 +7,7 @@ import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/p
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
 import { TEST_RATES } from "@cashout/core/src/testRates";
+import { FEE_BPS, simulatedRail, type Bank, type Rail } from "./rails.js";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface AnchorConfig {
@@ -29,9 +30,10 @@ export interface AnchorDeps {
   now?: () => number;
   /** Catches up on incoming payments before a status read. Hosted runs have no stream. */
   sync?: () => Promise<void>;
+  rail?: Rail;
 }
 
-export const FEE_BPS = 50;
+export { FEE_BPS };
 export const CURRENCIES = ["NGN", "GHS", "TRY"];
 const MAX_WITHDRAW = 5000;
 const JWT_TTL = 900;
@@ -53,6 +55,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   const catchUp = () => deps.sync?.().catch(() => undefined);
   const authLimit = new RateLimiter(20, 60_000, now);
   const writeLimit = new RateLimiter(10, 60_000, now);
+  const rail = deps.rail ?? simulatedRail;
   const app = new Hono();
 
   const ip = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0].trim() || "local";
@@ -86,7 +89,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
       "",
       "[DOCUMENTATION]",
       `ORG_NAME="PinkBunny test anchor"`,
-      `ORG_DESCRIPTION="Testnet only. Payouts are simulated, no real money moves."`,
+      `ORG_DESCRIPTION="Testnet only. No real money moves. NGN payouts can run in Paystack test mode."`,
       "",
       "[[CURRENCIES]]",
       `code="USDC"`,
@@ -248,7 +251,10 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
         withdraw_memo: w.memo,
         withdraw_memo_type: "text",
       }),
-      message: "Testnet. The payout is simulated.",
+      message:
+        w.currency && rail.sandbox(w.currency)
+          ? "Testnet. Paid out through a provider sandbox."
+          : "Testnet. The payout is simulated.",
     };
   };
 
@@ -289,7 +295,10 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
     return { w, token };
   };
 
-  const form = (w: Withdrawal, token: string, err = "", values: Record<string, string> = {}) => {
+  // A provider outage leaves the form usable; the payout then fails visibly instead.
+  const ngnBanks = () => rail.banks("NGN").catch(() => []);
+
+  const form = (w: Withdrawal, token: string, banks: Bank[], err = "", values: Record<string, string> = {}) => {
     const opts = CURRENCIES.map(
       (cur) => `<option value="${cur}"${(values.currency ?? w.currency) === cur ? " selected" : ""}>${cur}</option>`,
     ).join("");
@@ -297,7 +306,16 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
     return `${err ? `<p role="alert">${esc(err)}</p>` : ""}<form method="post" action="/sep24/webapp/${esc(w.id)}?token=${esc(token)}">
 <label>Amount (USDC)<br><input name="amount" inputmode="decimal" maxlength="15" value="${esc(values.amount ?? w.amountIn ?? "")}" required></label><br><br>
 <label>Pay out in<br><select name="currency">${opts}</select></label><br><br>
-<label>Account or mobile number<br><input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required></label>
+${
+  banks.length
+    ? `<label>Bank (NGN only)<br><select name="bank_code"><option value="">Choose a bank</option>${banks
+        .map(
+          (b) =>
+            `<option value="${esc(b.code)}"${(values.bank_code ?? w.bankCode) === b.code ? " selected" : ""}>${esc(b.name)}</option>`,
+        )
+        .join("")}</select></label><br><br>`
+    : ""
+}<label>Account or mobile number<br><input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required></label>
 <p><small>${hints}</small></p>
 <button type="submit">Continue</button></form>`;
   };
@@ -305,7 +323,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   app.get("/sep24/webapp/:id", async (c) => {
     const v = await interactive(c);
     if (!v) return page(c, "Link expired", "<p>Start the withdrawal again from your wallet.</p>", 403);
-    return page(c, "Withdraw USDC", form(v.w, v.token));
+    return page(c, "Withdraw USDC", form(v.w, v.token, await ngnBanks()));
   });
 
   app.post("/sep24/webapp/:id", async (c) => {
@@ -316,19 +334,24 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
       amount: String(b.amount ?? "").trim(),
       currency: String(b.currency ?? ""),
       payout_account: String(b.payout_account ?? ""),
+      bank_code: String(b.bank_code ?? ""),
     };
+    const banks = await ngnBanks();
     const a = usdc(values.amount);
     let err = "";
     if (a === null || a < 1 || a > MAX_WITHDRAW) err = "Enter an amount between 1 and 5000 USDC";
     else if (!CURRENCIES.includes(values.currency)) err = "Pick a payout currency";
     else err = accountError(values.currency, values.payout_account) ?? "";
-    if (err) return page(c, "Withdraw USDC", form(v.w, v.token, err, values), 400);
+    if (!err && values.currency === "NGN" && banks.length && !banks.some((x) => x.code === values.bank_code))
+      err = "Pick your bank";
+    if (err) return page(c, "Withdraw USDC", form(v.w, v.token, banks, err, values), 400);
     await deps.store.put({
       ...v.w,
       status: "pending_user_transfer_start",
       amountIn: values.amount,
       currency: values.currency,
       payoutAccount: normalizeAccount(values.payout_account),
+      bankCode: values.currency === "NGN" && banks.length ? values.bank_code : undefined,
       interactiveTokenHash: "", // single use
     });
     return page(c, "Almost done", "<p>Return to your wallet to send the USDC.</p>");

@@ -1,6 +1,7 @@
 // Watches payments to the distribution account and hands each one to processPayment.
 import type { Horizon } from "@stellar/stellar-sdk";
 import { processPayment, type IncomingPayment } from "./payout.js";
+import type { Rail } from "./rails.js";
 import type { Store } from "./store.js";
 
 export interface PaymentRecord {
@@ -32,7 +33,7 @@ export function toIncoming(r: PaymentRecord): IncomingPayment | null {
   };
 }
 
-export function watchPayments(horizon: Horizon.Server, store: Store, account: string, log = console.log) {
+export function watchPayments(horizon: Horizon.Server, store: Store, account: string, rail?: Rail, log = console.log) {
   return horizon
     .payments()
     .forAccount(account)
@@ -42,7 +43,7 @@ export function watchPayments(horizon: Horizon.Server, store: Store, account: st
       onmessage: async (r) => {
         const p = toIncoming(r as unknown as PaymentRecord);
         if (!p) return;
-        const result = await processPayment(store, account, p);
+        const result = await processPayment(store, account, p, rail);
         if (result !== "ignored") log(`payment ${p.txHash.slice(0, 8)} ${result}`);
       },
       onerror: () => log("payment stream error, retrying"),

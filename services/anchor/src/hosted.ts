@@ -5,6 +5,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { horizonAccounts } from "./accounts.js";
 import { createApp } from "./app.js";
 import { PgStore } from "./pgStore.js";
+import { railFromEnv } from "./rails.js";
 import { horizonPages, syncPayments, throttled } from "./sync.js";
 
 type Env = Record<string, string | undefined>;
@@ -18,7 +19,8 @@ export function hostedAnchor(sql: Sql, env: Env = process.env) {
   const horizon = new Horizon.Server(STELLAR.horizon);
   const store = new PgStore(sql);
   const distribution = need(env, "ANCHOR_DISTRIBUTION_ACCOUNT");
-  const sync = throttled(() => syncPayments(horizonPages(horizon, distribution), store, distribution), 3000);
+  const rail = railFromEnv(env);
+  const sync = throttled(() => syncPayments(horizonPages(horizon, distribution), store, distribution, rail), 3000);
   return createApp(
     {
       homeDomain: need(env, "ANCHOR_HOME_DOMAIN"),
@@ -27,6 +29,6 @@ export function hostedAnchor(sql: Sql, env: Env = process.env) {
       jwtSecret: need(env, "ANCHOR_JWT_SECRET"),
       distributionAccount: distribution,
     },
-    { store, loadAccount: horizonAccounts(horizon), sync },
+    { store, loadAccount: horizonAccounts(horizon), sync, rail },
   );
 }

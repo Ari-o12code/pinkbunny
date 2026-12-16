@@ -8,6 +8,7 @@ export interface Withdrawal {
   amountIn?: string; // USDC, 7 decimals as a string
   currency?: string;
   payoutAccount?: string; // normalized, never logged
+  bankCode?: string;
   memo: string;
   interactiveTokenHash: string;
   interactiveExpires: number;

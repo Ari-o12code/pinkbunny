@@ -4,6 +4,7 @@ import { Horizon, Keypair } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
 import { horizonAccounts } from "./accounts.js";
 import { createApp } from "./app.js";
+import { railFromEnv } from "./rails.js";
 import { MemoryStore } from "./store.js";
 import { watchPayments } from "./watch.js";
 
@@ -12,6 +13,7 @@ const horizon = new Horizon.Server(STELLAR.horizon);
 const port = Number(process.env.PORT ?? 8787);
 const store = new MemoryStore();
 const distribution = need("ANCHOR_DISTRIBUTION_ACCOUNT");
+const rail = railFromEnv(process.env);
 
 const app = createApp(
   {
@@ -21,8 +23,8 @@ const app = createApp(
     jwtSecret: need("ANCHOR_JWT_SECRET"),
     distributionAccount: distribution,
   },
-  { store, loadAccount: horizonAccounts(horizon) },
+  { store, loadAccount: horizonAccounts(horizon), rail },
 );
 
 serve({ fetch: app.fetch, port }, () => console.log(`anchor on :${port}`));
-watchPayments(horizon, store, distribution);
+watchPayments(horizon, store, distribution, rail);

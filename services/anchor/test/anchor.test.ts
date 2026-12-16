@@ -6,6 +6,7 @@ import { signJwt, verifyJwt } from "../src/jwt.js";
 import { processPayment } from "../src/payout.js";
 import { toIncoming } from "../src/watch.js";
 import { MemoryStore } from "../src/store.js";
+import type { Rail } from "../src/rails.js";
 
 const BASE = "https://anchor.test";
 const HOME = "anchor.test";
@@ -13,11 +14,11 @@ const SECRET = "s".repeat(40);
 const serverKey = Keypair.random();
 const dist = Keypair.random().publicKey();
 
-function setup(accounts: Record<string, { signers: Signer[]; medThreshold: number }> = {}) {
+function setup(accounts: Record<string, { signers: Signer[]; medThreshold: number }> = {}, rail?: Rail) {
   const store = new MemoryStore();
   const app = createApp(
     { homeDomain: HOME, baseUrl: BASE, signingKey: serverKey, jwtSecret: SECRET, distributionAccount: dist },
-    { store, loadAccount: async (id) => accounts[id] ?? null },
+    { store, loadAccount: async (id) => accounts[id] ?? null, rail },
   );
   return { app, store };
 }
@@ -128,15 +129,15 @@ describe("SEP-10", () => {
     ).toThrow());
 });
 
-describe("SEP-24 withdraw", () => {
-  const auth = (token: string) => ({ authorization: `Bearer ${token}`, "content-type": "application/json" });
-  const start = (app: ReturnType<typeof setup>["app"], token: string, body: object = { asset_code: "USDC" }) =>
-    app.request("/sep24/transactions/withdraw/interactive", {
-      method: "POST",
-      headers: auth(token),
-      body: JSON.stringify(body),
-    });
+const auth = (token: string) => ({ authorization: `Bearer ${token}`, "content-type": "application/json" });
+const start = (app: ReturnType<typeof setup>["app"], token: string, body: object = { asset_code: "USDC" }) =>
+  app.request("/sep24/transactions/withdraw/interactive", {
+    method: "POST",
+    headers: auth(token),
+    body: JSON.stringify(body),
+  });
 
+describe("SEP-24 withdraw", () => {
   it("needs a valid, unexpired token", async () => {
     const { app } = setup();
     const user = Keypair.random();
@@ -254,6 +255,70 @@ describe("SEP-24 withdraw", () => {
       );
       expect((await store.get(id))!.status).toBe("error");
     }
+  });
+});
+
+describe("bank payout rail", () => {
+  it("asks for a listed bank and pays through the rail", async () => {
+    const paid: string[] = [];
+    const rail: Rail = {
+      banks: async (cur) => (cur === "NGN" ? [{ name: "Test Bank", code: "044" }] : []),
+      sandbox: (cur) => cur === "NGN",
+      pay: async (w) => (paid.push(`${w.bankCode}:${w.payoutAccount}`), "ref-1"),
+    };
+    const { app, store } = setup({}, rail);
+    const user = Keypair.random();
+    const token = await login(app, user);
+    const { url, id } = (await (await start(app, token)).json()) as { url: string; id: string };
+    const path = url.replace(BASE, "");
+    expect(await (await app.request(path)).text()).toContain("Test Bank");
+    const post = (body: Record<string, string>) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(body).toString(),
+      });
+    const base = { amount: "25", currency: "NGN", payout_account: "0123456789" };
+    expect((await post({ ...base, bank_code: "999" })).status).toBe(400);
+    expect((await post({ ...base, bank_code: "044" })).status).toBe(200);
+
+    const view = await app.request(`/sep24/transaction?id=${id}`, { headers: auth(token) });
+    expect(((await view.json()) as { transaction: { message: string } }).transaction.message).toContain("sandbox");
+
+    const w = (await store.get(id))!;
+    const pay = { txHash: "ef", from: user.publicKey(), to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
+    expect(await processPayment(store, dist, { ...pay, amount: "25", memo: w.memo, memoType: "text" }, rail)).toBe(
+      "completed",
+    );
+    expect(paid).toEqual(["044:0123456789"]);
+    expect((await store.get(id))!.externalTxId).toBe("ref-1");
+  });
+
+  it("marks the withdrawal as an error when the rail fails", async () => {
+    const rail: Rail = {
+      banks: async () => [],
+      sandbox: () => false,
+      pay: async () => {
+        throw new Error("down");
+      },
+    };
+    const { app, store } = setup({}, rail);
+    const user = Keypair.random();
+    const token = await login(app, user);
+    const { url, id } = (await (await start(app, token)).json()) as { url: string; id: string };
+    await app.request(url.replace(BASE, ""), {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ amount: "25", currency: "GHS", payout_account: "0241234567" }).toString(),
+    });
+    const w = (await store.get(id))!;
+    const pay = { txHash: "aa", from: user.publicKey(), to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await processPayment(store, dist, { ...pay, amount: "25", memo: w.memo, memoType: "text" }, rail)).toBe(
+      "failed",
+    );
+    quiet.mockRestore();
+    expect((await store.get(id))!.status).toBe("error");
   });
 });
 

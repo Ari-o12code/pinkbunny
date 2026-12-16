@@ -1,6 +1,6 @@
-// Matches incoming USDC payments to withdrawals and runs the simulated payout.
-import { randomBytes } from "node:crypto";
+// Matches incoming USDC payments to withdrawals and pays them out through the rail.
 import { STELLAR } from "@cashout/core/src/constants";
+import { simulatedRail, type Rail } from "./rails.js";
 import type { Store } from "./store.js";
 
 export interface IncomingPayment {
@@ -19,12 +19,13 @@ const units = (s: string) => {
   return BigInt(w) * 10_000_000n + BigInt(f.padEnd(7, "0").slice(0, 7));
 };
 
-export type PayoutResult = "completed" | "ignored" | "mismatch";
+export type PayoutResult = "completed" | "ignored" | "mismatch" | "failed";
 
 export async function processPayment(
   store: Store,
   distributionAccount: string,
   p: IncomingPayment,
+  rail: Rail = simulatedRail,
   now = () => Date.now(),
 ): Promise<PayoutResult> {
   if (p.to !== distributionAccount || p.memoType !== "text" || !p.memo) return "ignored";
@@ -35,14 +36,16 @@ export async function processPayment(
     await store.put({ ...w, status: "error", stellarTxId: p.txHash });
     return "mismatch";
   }
-  await store.put({ ...w, status: "pending_anchor", stellarTxId: p.txHash });
-  // Simulated rail: a real anchor would call its bank or mobile-money partner here.
-  await store.put({
-    ...w,
-    status: "completed",
-    stellarTxId: p.txHash,
-    externalTxId: `SIMULATED-${randomBytes(6).toString("hex")}`,
-    completedAt: new Date(now()).toISOString(),
-  });
+  const paying = { ...w, status: "pending_anchor" as const, stellarTxId: p.txHash };
+  await store.put(paying);
+  let ref: string;
+  try {
+    ref = await rail.pay(paying);
+  } catch (e) {
+    console.error(`payout ${w.id} failed: ${(e as Error).message}`);
+    await store.put({ ...paying, status: "error" });
+    return "failed";
+  }
+  await store.put({ ...paying, status: "completed", externalTxId: ref, completedAt: new Date(now()).toISOString() });
   return "completed";
 }
