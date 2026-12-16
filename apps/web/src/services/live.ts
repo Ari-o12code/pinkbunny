@@ -1,5 +1,6 @@
 // The real dependencies for the cash-out flow, loaded only when someone starts one.
 import type { EvmChain } from "@cashout/core/src/constants";
+import type { CheckoutDeps } from "./checkout";
 import type { FlowDeps } from "./flow";
 import { RELAYER_URL } from "./config";
 
@@ -36,5 +37,16 @@ export async function liveDeps(): Promise<FlowDeps> {
     holdUsdc: (s, amount) => pay.holdUsdc(s, amount),
     now: Date.now,
     sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+  };
+}
+
+export async function liveCheckoutDeps(): Promise<CheckoutDeps> {
+  const [deps, relayer, pay] = await Promise.all([liveDeps(), import("./relayer"), import("./stellarPay")]);
+  return {
+    sourceWallet: deps.sourceWallet,
+    stellarWallet: deps.stellarWallet,
+    payFromWallet: deps.payFromWallet,
+    requestMint: (q) => relayer.requestMint(q),
+    acceptsUsdc: (a) => pay.acceptsUsdc(a),
   };
 }

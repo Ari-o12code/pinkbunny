@@ -51,5 +51,5 @@ if (host) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), csp(cspFor(connectHosts(loadEnv(mode, process.cwd(), "VITE_"))))],
-  build: { rolldownOptions: { input: { main: "index.html", widget: "widget.html" } } },
+  build: { rolldownOptions: { input: { main: "index.html", widget: "widget.html", checkout: "checkout.html" } } },
 }));

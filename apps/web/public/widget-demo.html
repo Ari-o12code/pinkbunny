@@ -28,6 +28,9 @@
           grid-template-columns: 1fr;
         }
       }
+      .panel + .panel {
+        margin-top: 16px;
+      }
       .panel {
         background: #fff;
         border: 1px solid #e3e3df;
@@ -65,7 +68,19 @@
           <p class="balance">5.00 USDC</p>
           <button data-pinkbunny-open data-amount="5" data-route="ngn-p2p" data-lock>Cash out in a popup</button>
         </div>
-        <p>This page stands in for any app that embeds PinkBunny. It adds two lines:</p>
+        <div class="panel">
+          <p>Sticker pack, 2.00 USDC</p>
+          <button
+            data-pinkbunny-checkout-open
+            data-merchant="GD7SNYA5ILTP3GGGQ5JPBGHZBEVMRYQ5IB7O7LGYZCSO7AK7AYHYPVD6"
+            data-amount="2"
+            data-reference="demo-stickers"
+            data-label="Demo store"
+          >
+            Pay with any chain
+          </button>
+        </div>
+        <p>This page stands in for any app that embeds PinkBunny. Cash-out needs two lines:</p>
         <code
           >&lt;script src="https://pinkbunny-psi.vercel.app/embed.js"&gt;&lt;/script&gt; &lt;div data-pinkbunny
           data-amount="5" data-route="ngn-p2p" data-lock&gt;&lt;/div&gt;</code

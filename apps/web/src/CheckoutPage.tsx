@@ -1,0 +1,36 @@
+import { useEffect } from "react";
+import { APP_NAME } from "./brand";
+import { BunnyMark } from "./BunnyMark";
+import { Checkout, type CheckoutEvent } from "./Checkout";
+import { CHAINS } from "./chains";
+import { MESSAGE_TYPE, readCheckoutParams } from "./embedProtocol";
+
+const { order, parent } = readCheckoutParams(
+  location.search,
+  CHAINS.map((c) => c.id),
+);
+// Events go only to the origin named at load. The host should still verify a payment on Stellar.
+const host = window.opener ?? (window.parent !== window ? window.parent : null);
+const post = (e: CheckoutEvent | { event: "ready" } | { event: "resize"; height: number }) =>
+  parent && host?.postMessage({ type: MESSAGE_TYPE, ...e }, parent);
+
+export default function CheckoutPage() {
+  useEffect(() => {
+    post({ event: "ready" });
+    const ro = new ResizeObserver(() => post({ event: "resize", height: document.body.scrollHeight }));
+    ro.observe(document.body);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div className="widget">
+      <header className="top">
+        <BunnyMark />
+        <strong>{APP_NAME}</strong>
+        <span className="tag">Testnet</span>
+      </header>
+      <section className="card" aria-live="polite">
+        <Checkout order={order} onEvent={post} />
+      </section>
+    </div>
+  );
+}

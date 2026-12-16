@@ -267,3 +267,8 @@ dd {
 .widget .card {
   margin-top: 12px;
 }
+.amount {
+  font-size: 34px;
+  font-weight: 700;
+  margin: 4px 0 16px;
+}

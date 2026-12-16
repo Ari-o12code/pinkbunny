@@ -53,9 +53,9 @@ writeFileSync(
       version: 3,
       routes: [
         { src: "/(.*)", headers: security, continue: true },
-        // Only the widget may be framed. API routes set their own headers.
+        // Only the widget and checkout may be framed. API routes set their own headers.
         {
-          src: "^/(?!widget\\.html$|anchor(?:/|$)|relayer(?:/|$)|health$|\\.well-known/).*",
+          src: "^/(?!(?:widget|checkout)\\.html$|anchor(?:/|$)|relayer(?:/|$)|health$|\\.well-known/).*",
           headers: noFraming,
           continue: true,
         },

@@ -11,7 +11,7 @@ Testnet and devnet only.
   (hook data, Solana burn builder, burn guard, attested-message check, hidden sponsored Stellar account, Iris poller).
 - `contracts/escrow`: Soroban escrow for P2P cash-out (lock, mark paid, release with fee, refund after deadline, admin resolve).
   Configuration is set at deploy.
-- `apps/web`: the PinkBunny site, the embeddable widget (`widget.html`) and its loader (`embed.js`).
+- `apps/web`: the PinkBunny site, the embeddable cash-out widget (`widget.html`), the checkout (`checkout.html`) and their loader (`embed.js`).
 - `services/relayer`: fee relayer. Opens sponsored accounts the user signs for, pays for `mint_and_forward`, and covers the fee on the user's USDC payment to a listed payout partner
   after checking the attested message it fetched from Circle. It never holds user funds.
 - `services/anchor`: test anchor (SEP-1, SEP-10, SEP-24) for NGN, GHS and TRY withdrawals. Payouts are simulated.
@@ -50,6 +50,24 @@ Any site can offer PinkBunny cash-out with one script. The widget runs on the Pi
 `data-amount`, `data-route` and `data-chain` preset the form, and `data-lock` fixes the amount and route. Pages that need events call `PinkBunny.mount(element, options)` or `PinkBunny.open(options)` with an `onEvent` callback, which receives `ready`, `stage`, `done` and `error`. Events name the stage only and carry no amount, account or error text. `/widget-demo.html` shows both modes on a sample host page.
 
 Some wallet extensions do not inject into iframes, so the popup is the safer choice for Solana and EVM sources.
+
+## Checkout
+
+The same script takes payments. The payer picks Solana, Base, Ethereum or a Stellar wallet, and the USDC lands in the merchant's Stellar account. A bridged payment is minted straight to the merchant through CCTP, so the payer needs no Stellar account. A Stellar wallet payment carries the reference as its memo.
+
+```html
+<button
+  data-pinkbunny-checkout-open
+  data-merchant="G..."
+  data-amount="2"
+  data-reference="order-42"
+  data-label="My shop"
+>
+  Pay
+</button>
+```
+
+`data-pinkbunny-checkout` mounts the same page inline, and `PinkBunny.checkout` and `PinkBunny.openCheckout` take the same options in code. Before any funds move, the page checks that the merchant account exists and holds a testnet USDC trustline. When the payment lands, the host receives a `paid` event with the Stellar transaction hash. The event comes from the payer's browser, so the merchant's server should look the transaction up on Stellar and confirm the recipient, the amount and that the hash has not been used for another order. A bridged payment arrives less Circle's fee, if any, and the page shows the amount the merchant received.
 
 ## P2P Cash-out
 

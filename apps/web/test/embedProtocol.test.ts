@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isWidgetEvent, readWidgetParams, safeOrigin, widgetUrl } from "../src/embedProtocol";
+import {
+  checkoutUrl,
+  isWidgetEvent,
+  readCheckoutParams,
+  readWidgetParams,
+  safeOrigin,
+  widgetUrl,
+} from "../src/embedProtocol";
 
 const ROUTES = ["ngn-bank", "ngn-p2p"];
 const CHAINS = ["solana", "stellar"];
@@ -58,5 +65,34 @@ describe("embed protocol", () => {
     expect(isWidgetEvent({ type: "pinkbunny", event: "stage", stage: "<img>" })).toBe(false);
     expect(isWidgetEvent({ type: "other", event: "done" })).toBe(false);
     expect(isWidgetEvent(null)).toBe(false);
+  });
+});
+
+describe("checkout protocol", () => {
+  const M = "GD7SNYA5ILTP3GGGQ5JPBGHZBEVMRYQ5IB7O7LGYZCSO7AK7AYHYPVD6";
+
+  it("round-trips a checkout and drops bad fields", () => {
+    const url = checkoutUrl(
+      "https://pb.example",
+      { merchant: M, amount: "12.5", reference: "order-42", label: "Ada's Shop", chain: "solana" },
+      "https://shop.example",
+    );
+    const r = readCheckoutParams(new URL(url).search, CHAINS);
+    expect(r).toEqual({
+      order: { merchant: M, amount: "12.5", reference: "order-42", label: "Ada's Shop", chainId: "solana" },
+      parent: "https://shop.example",
+    });
+    const odd = readCheckoutParams(`?merchant=${M}&amount=1&reference=a%20b&label=%3Cb%3E`, CHAINS);
+    expect(odd.order).toEqual({ merchant: M, amount: "1", reference: "", label: "", chainId: undefined });
+  });
+
+  it("refuses a checkout without a valid merchant or amount", () => {
+    expect(readCheckoutParams(`?merchant=${M}`, CHAINS).order).toBeNull();
+    expect(readCheckoutParams("?merchant=GABC&amount=5", CHAINS).order).toBeNull();
+  });
+
+  it("accepts a paid event only with a transaction hash", () => {
+    expect(isWidgetEvent({ type: "pinkbunny", event: "paid", tx: "a".repeat(64) })).toBe(true);
+    expect(isWidgetEvent({ type: "pinkbunny", event: "paid", tx: "0xabc" })).toBe(false);
   });
 });

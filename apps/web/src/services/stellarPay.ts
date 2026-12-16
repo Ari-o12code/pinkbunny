@@ -103,3 +103,8 @@ async function submitOwn(
   if (!r.ok) throw new Error(`payment refused (${r.status})`);
   return ((await r.json()) as { hash: string }).hash;
 }
+
+/** Whether the account exists and can hold testnet USDC. */
+export async function acceptsUsdc(account: string, horizon = STELLAR.horizon, f: Fetch = fetch): Promise<boolean> {
+  return (await usdcLine(account, horizon, f).catch(() => null)) !== null;
+}

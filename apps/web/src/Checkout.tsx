@@ -1,0 +1,128 @@
+import { useState } from "react";
+import { CHAINS } from "./chains";
+import { checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
+
+export interface Order {
+  merchant: string;
+  amount: string;
+  reference: string;
+  label: string;
+  chainId?: string;
+}
+export type CheckoutEvent =
+  { event: "stage"; stage: CheckoutStage } | { event: "paid"; tx: string } | { event: "error" };
+
+interface Run {
+  stages: CheckoutStage[];
+  at: number;
+  note: string;
+  error: string;
+  hash: string;
+  received: string;
+}
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
+const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+
+export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e: CheckoutEvent) => void }) {
+  const [chainId, setChainId] = useState(CHAINS.some((c) => c.id === order?.chainId) ? order!.chainId! : CHAINS[0].id);
+  const [run, setRun] = useState<Run | null>(null);
+  const chain = CHAINS.find((c) => c.id === chainId)!;
+  if (!order) return <p className="err">This checkout link is missing the merchant or the amount.</p>;
+  const label = (id: CheckoutStage) =>
+    ({
+      connect: `Connect ${chain.wallet}`,
+      send: `Send USDC from ${chain.label}`,
+      bridge: "Circle moves it to Stellar",
+      pay: "Pay on Stellar",
+    })[id];
+
+  async function pay() {
+    const stages = checkoutStages(chain.kind);
+    setRun({ stages, at: 0, note: "", error: "", hash: "", received: "" });
+    const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
+    try {
+      const { liveCheckoutDeps } = await import("./services/live");
+      const r = await runCheckout(
+        { chain, merchant: order!.merchant, amount: order!.amount, reference: order!.reference },
+        await liveCheckoutDeps(),
+        {
+          stage: (id) => {
+            update({ at: stages.indexOf(id), note: "" });
+            onEvent?.({ event: "stage", stage: id });
+          },
+          note: (note) => update({ note }),
+        },
+      );
+      update({ at: stages.length, hash: r.hash, received: r.received, note: "" });
+      onEvent?.({ event: "paid", tx: r.hash });
+    } catch (e) {
+      update({ error: message(e) });
+      onEvent?.({ event: "error" });
+    }
+  }
+
+  if (!run)
+    return (
+      <div>
+        <h2>Pay {order.label || "this merchant"}</h2>
+        <p className="amount">{order.amount} USDC</p>
+        <fieldset>
+          <legend>Pay from</legend>
+          <div className="chips">
+            {CHAINS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`chip ${c.id === chainId ? "on" : ""}`}
+                aria-pressed={c.id === chainId}
+                onClick={() => setChainId(c.id)}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <dl>
+          <dt>Paid to</dt>
+          <dd>{short(order.merchant)} on Stellar testnet</dd>
+          {order.reference && (
+            <>
+              <dt>Reference</dt>
+              <dd>{order.reference}</dd>
+            </>
+          )}
+        </dl>
+        {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
+        <button onClick={pay}>Pay with {chain.wallet}</button>
+      </div>
+    );
+
+  const done = !!run.hash;
+  return (
+    <div>
+      <h2>{done ? "Paid" : run.error ? "Stopped" : "Paying"}</h2>
+      <ol className="stages">
+        {run.stages.map((id, i) => (
+          <li key={id} className={i < run.at ? "done" : i === run.at && !run.error ? "now" : ""}>
+            {label(id)}
+          </li>
+        ))}
+      </ol>
+      {run.note && !run.error && <p>{run.note}</p>}
+      {done && (
+        <p>
+          {short(order.merchant)} received {run.received} USDC.{" "}
+          <a href={`https://stellar.expert/explorer/testnet/tx/${run.hash}`} target="_blank" rel="noopener noreferrer">
+            See the transaction
+          </a>
+        </p>
+      )}
+      {run.error && (
+        <>
+          <p className="err">{run.error}</p>
+          <button onClick={() => setRun(null)}>Try again</button>
+        </>
+      )}
+    </div>
+  );
+}
