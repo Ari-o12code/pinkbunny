@@ -14,9 +14,15 @@ import {
 
 const SITE = process.env.SITE?.trim() || "pinkbunny-psi.vercel.app";
 const AMOUNT = process.env.AMOUNT?.trim() || "2";
-// Paystack's documented test recipient: Zenith Bank.
+const CURRENCY = process.env.CURRENCY?.trim() || "NGN";
+// Paystack's documented test recipient for NGN: Zenith Bank. The others are format-valid test values.
 const TEST_BANK = "057";
-const TEST_ACCOUNT = "1000000001";
+const TEST_ACCOUNTS: Record<string, string> = {
+  NGN: "1000000001",
+  GHS: "0241234567",
+  TRY: "TR330006100519786457841326",
+};
+const TEST_ACCOUNT = TEST_ACCOUNTS[CURRENCY];
 const RELAYER = `https://${SITE}/relayer`;
 const horizon = new Horizon.Server(STELLAR.horizon);
 const log = (s: string) => console.log(`[e2e] ${s}`);
@@ -34,6 +40,7 @@ async function post(path: string, body: unknown) {
 }
 
 async function main() {
+  if (!TEST_ACCOUNT) throw new Error(`unsupported currency ${CURRENCY}`);
   const payer = Keypair.random();
   const user = Keypair.random();
   const fb = await fetch(`https://friendbot.stellar.org/?addr=${payer.publicKey()}`);
@@ -79,14 +86,14 @@ async function main() {
     asset: "USDC",
     account: user.publicKey(),
     amount: AMOUNT,
-    extra: { destination_asset: "iso4217:NGN", bank_account_number: TEST_ACCOUNT },
+    extra: { destination_asset: `iso4217:${CURRENCY}`, bank_account_number: TEST_ACCOUNT },
   });
   const { id, url } = start.body as { id?: string; url?: string };
   if (start.status !== 200 || !id || !url) throw new Error(`withdraw start ${start.status}`);
   const page = await (await fetch(url)).text();
-  const banks = [...page.matchAll(/<option value="(\d+)"/g)].map((m) => m[1]);
+  const banks = CURRENCY === "NGN" ? [...page.matchAll(/<option value="(\d+)"/g)].map((m) => m[1]) : [];
   const bank = banks.includes(TEST_BANK) ? TEST_BANK : banks[0];
-  const form = new URLSearchParams({ amount: AMOUNT, currency: "NGN", payout_account: TEST_ACCOUNT });
+  const form = new URLSearchParams({ amount: AMOUNT, currency: CURRENCY, payout_account: TEST_ACCOUNT });
   if (bank) form.set("bank_code", bank);
   const sent = await fetch(url, {
     method: "POST",
@@ -119,8 +126,11 @@ async function main() {
     await sleep(3000);
     t = await sep24Transaction(toml, token, id);
   }
-  log(`E7 status ${t.status}, payout ref ${t.external_transaction_id?.split("-")[0] ?? "none"}: ${t.message ?? ""}`);
+  log(
+    `E7 ${CURRENCY} status ${t.status}, ${t.amount_out ?? "?"} out, payout ref ${t.external_transaction_id?.split("-")[0] ?? "none"}: ${t.message ?? ""}`,
+  );
   if (t.status !== "completed") throw new Error("payout did not complete");
+  if (CURRENCY !== "NGN") return;
 
   // A payout is at most 50 NGN on testnet, so 5001 kobo never matches.
   const approve = (reference: string) =>
