@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/montserrat";
+import "./fonts";
 import "./index.css";
 import CheckoutPage from "./CheckoutPage.tsx";
 
