@@ -423,7 +423,11 @@ const feeText = (q: Q, route: Route) => {
 
 function Quote({ q, route }: { q: Q; route: Route }) {
   const cur = route.currency;
-  const arrives = q.chain ? ` Reaches Stellar in ${bridgeTime(q.plan, q.chain)}.` : "";
+  const arrives = !q.chain
+    ? ""
+    : q.plan.fast
+      ? ` Reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`
+      : ` Fast transfer is unavailable right now, so this uses a standard transfer and reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`;
   const note = route.externalFee
     ? "Before the Stellar test anchor's own fee."
     : q.capped

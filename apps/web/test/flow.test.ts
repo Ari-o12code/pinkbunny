@@ -117,7 +117,10 @@ describe("cash-out flow", () => {
     expect(calls).toContain("start:anchor.test:GDEVICE:24.996750:NGN");
     expect(calls).toContain("burn:25000000:GDEVICE:fast:3250");
     expect(notes).toEqual(
-      expect.arrayContaining(["fast:true", "Circle confirms the transfer, which takes under a minute on testnet"]),
+      expect.arrayContaining([
+        "fast:true",
+        "Circle confirms the fast transfer, which takes about 25 seconds on testnet",
+      ]),
     );
   });
 
@@ -134,7 +137,10 @@ describe("cash-out flow", () => {
     await runCashOut({ ...base, chain: { id: "base", kind: "bridge" }, plan }, d, on);
     expect(calls).toContain("burn:25000000:GDEVICE");
     expect(notes).toEqual(
-      expect.arrayContaining(["fast:false", "Circle confirms the transfer, which takes about 20 minutes on testnet"]),
+      expect.arrayContaining([
+        "fast:false",
+        "Fast transfer is unavailable right now, so Circle confirms a standard transfer, which takes about 20 minutes on testnet",
+      ]),
     );
   });
 

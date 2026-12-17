@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { BridgeFees } from "@cashout/core/src/bridgeFee";
 import { CHAINS } from "./chains";
+import { bridgeTime } from "./services/flow";
 import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
@@ -75,7 +76,8 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
   }
 
   const price = parseUsdc(order.amount) ?? 0n;
-  const transferFee = chain.kind === "bridge" && price > 0n ? checkoutBurn(fees, chain.id, price).gross - price : 0n;
+  const burn = chain.kind === "bridge" && price > 0n ? checkoutBurn(fees, chain.id, price) : null;
+  const transferFee = burn ? burn.gross - price : 0n;
 
   if (!run)
     return (
@@ -103,6 +105,16 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
             <>
               <dt>Transfer fee</dt>
               <dd>{formatUsdc(transferFee)} USDC to Circle for a fast transfer</dd>
+            </>
+          )}
+          {burn && (
+            <>
+              <dt>Arrives</dt>
+              <dd>
+                {burn.plan.fast
+                  ? `In ${bridgeTime(burn.plan, chain.id)}`
+                  : `In ${bridgeTime(burn.plan, chain.id)}, by standard transfer while fast transfer is unavailable`}
+              </dd>
             </>
           )}
           <dt>Paid to</dt>

@@ -143,12 +143,21 @@ export async function burnPlan(deps: Pick<FlowDeps, "bridgeFees">, chain: string
   return confirmPlan(planned, planBridge(fees, SOURCE_DOMAIN[chain], gross));
 }
 
-/** Typical wait for Circle's attestation on testnet. */
+// Burn to Stellar mint in our Dec 2026 testnet runs.
+const FAST_TIME: Record<string, string> = {
+  solana: "about 15 seconds",
+  base: "about 25 seconds",
+  ethereum: "under a minute",
+};
+
+/** Typical wait from the burn to USDC on Stellar. */
 export const bridgeTime = (plan: BridgePlan, chain: string) =>
-  plan.fast || chain === "solana" ? "under a minute" : "about 20 minutes";
+  plan.fast ? (FAST_TIME[chain] ?? "under a minute") : chain === "solana" ? "under a minute" : "about 20 minutes";
 
 export const bridgeNote = (plan: BridgePlan, chain: string) =>
-  `Circle confirms the transfer, which takes ${bridgeTime(plan, chain)} on testnet`;
+  plan.fast
+    ? `Circle confirms the fast transfer, which takes ${bridgeTime(plan, chain)} on testnet`
+    : `Fast transfer is unavailable right now, so Circle confirms a standard transfer, which takes ${bridgeTime(plan, chain)} on testnet`;
 
 /** Moves USDC from the source chain onto the user's Stellar account. `net` is what must arrive. */
 async function bridgeIn(
