@@ -2,7 +2,7 @@
 
 Entry for Stellar Hacks: Full Orbit.
 
-Send USDC from Solana, Base, Ethereum or a Stellar wallet, settle through Stellar, receive a bank or mobile-money payout.
+Send USDC on Solana, Base, Ethereum or Stellar, settle through Stellar, receive a bank or mobile-money payout.
 Testnet and devnet only.
 
 ## Layout
