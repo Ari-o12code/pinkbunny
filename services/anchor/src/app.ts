@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
-import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
+import { TEST_ACCOUNT, accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
 import { LIMITS, NGN_LIMITS, SERVER_MIN, limitsFor } from "@cashout/core/src/limits";
@@ -386,14 +386,18 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
               )
               .join("")}</select>${
               rail.sandbox("NGN")
-                ? `<small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at ${TEST_PAYOUT_CAP.NGN} NGN.</small>`
+                ? `<small>Testing? Use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}, or your own Paystack test account. Each naira payout is capped at ${TEST_PAYOUT_CAP.NGN} NGN.</small>`
                 : ""
             }</label>`,
             "NGN",
           )
         : "";
     const label = shown.map((cur) => pick(esc(ACCOUNT_LABEL[cur] ?? "Account"), cur)).join("");
-    const hint = shown.map((cur) => pick(`Enter ${esc(accountHint(cur))}`, cur)).join("");
+    const testUse = (cur: string) =>
+      cur === "NGN" || !TEST_ACCOUNT[cur]
+        ? ""
+        : `<br>Testing? Use ${esc(TEST_ACCOUNT[cur]!.account)} or your own test number.`;
+    const hint = shown.map((cur) => pick(`Enter ${esc(accountHint(cur))}${testUse(cur)}`, cur)).join("");
     return `${err ? `<p role="alert">${esc(err)}</p>` : ""}<form method="post" action="${esc(w.id)}?token=${esc(token)}">
 ${amountField}
 ${currencyField}

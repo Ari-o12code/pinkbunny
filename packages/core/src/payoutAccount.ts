@@ -22,3 +22,11 @@ export function accountError(currency: string, s: string): string | null {
 
 export const accountHint = (currency: string) => RULES[currency]?.hint ?? "";
 export const accountExample = (currency: string) => RULES[currency]?.example ?? "";
+
+/** Accounts that work on each test rail. Users can still enter their own test accounts. */
+export const TEST_ACCOUNT: Record<string, { account: string; bank?: string }> = {
+  NGN: { account: "1000000001", bank: "Zenith Bank" },
+  GHS: { account: "0241234567" },
+  TRY: { account: "TR330006100519786457841326" },
+  USD: { account: "123456789" },
+};

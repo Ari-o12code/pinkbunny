@@ -76,6 +76,8 @@ export interface Progress {
   bridged?(fast: boolean): void;
   /** USDC already on the account covered the cash-out, so nothing crossed chains. */
   held?(): void;
+  /** A transaction the money went through, for the receipt. */
+  tx?(where: string, hash: string): void;
 }
 
 export const SOURCE_DOMAIN: Record<string, number> = {
@@ -200,6 +202,7 @@ async function bridgeIn(
   const gross = want + planned.maxFee;
   const plan = await burnPlan(deps, chain, gross, planned);
   const burnTx = await source.burn(gross, account, plan);
+  on.tx?.(chain, burnTx);
   on.stage("bridge");
   on.bridged?.(plan.fast);
   on.note(bridgeNote(plan, chain));
@@ -253,6 +256,7 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
     on.stage("pay");
     hash = await deps.payFromWallet(signer, payout);
   }
+  on.tx?.("stellar", hash);
   on.note(`Stellar payment ${hash.slice(0, 8)}… sent`);
 
   on.stage("payout");

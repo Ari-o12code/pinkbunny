@@ -46,4 +46,10 @@ export function amountError(s: string, currency?: string): string | null {
   return null;
 }
 
-export { accountError, accountExample, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
+export {
+  TEST_ACCOUNT,
+  accountError,
+  accountExample,
+  accountHint,
+  normalizeAccount,
+} from "@cashout/core/src/payoutAccount";

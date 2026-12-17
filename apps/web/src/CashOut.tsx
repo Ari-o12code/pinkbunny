@@ -10,8 +10,9 @@ import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
 import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
-import { CHAINS, type SourceChain } from "./chains";
+import { CHAINS, explorerUrl, type SourceChain } from "./chains";
 import {
+  TEST_ACCOUNT,
   accountError,
   accountExample,
   accountHint,
@@ -53,6 +54,7 @@ interface Run {
   endAt?: number;
   fast: boolean;
   held: boolean;
+  txs: { where: string; hash: string }[];
 }
 type P2pOptions = { open: boolean; banks: Bank[] } | "failed";
 
@@ -136,6 +138,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       times: {},
       fast: false,
       held: false,
+      txs: [],
     });
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
@@ -164,6 +167,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
           },
           bridged: (fast) => update({ fast }),
           held: () => update({ held: true }),
+          tx: (where, hash) => setRun((r) => (r ? { ...r, txs: [...r.txs, { where, hash }] } : r)),
           note: (note) => update({ note }),
           detailsUrl: () => undefined,
           confirmArrival: () =>
@@ -204,6 +208,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       times: {},
       fast: false,
       held: false,
+      txs: [],
     });
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
@@ -232,6 +237,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
           },
           bridged: (fast) => update({ fast }),
           held: () => update({ held: true }),
+          tx: (where, hash) => setRun((r) => (r ? { ...r, txs: [...r.txs, { where, hash }] } : r)),
           note: (note) => update({ note }),
           detailsUrl: (detailsUrl) => update({ detailsUrl }),
         },
@@ -322,7 +328,24 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             {account && accountErr ? (
               <small className="err">{accountErr}</small>
             ) : (
-              <small>Test details: {accountHint(route.currency)}</small>
+              <small>
+                Enter {accountHint(route.currency)}.
+                {TEST_ACCOUNT[route.currency] && (
+                  <>
+                    {" "}
+                    Testing?{" "}
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => setAccount(TEST_ACCOUNT[route.currency]!.account)}
+                    >
+                      Use {TEST_ACCOUNT[route.currency]!.account}
+                      {TEST_ACCOUNT[route.currency]!.bank ? ` at ${TEST_ACCOUNT[route.currency]!.bank}` : ""}
+                    </button>{" "}
+                    or your own test account.
+                  </>
+                )}
+              </small>
             )}
           </label>
           {route.p2p && banks.length > 0 && (
@@ -399,6 +422,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               arrived={run.p2p ? "Paid to your bank" : "Payout sent"}
             />
           )}
+          {run.done && <Receipt txs={run.txs} simulated={!!route.simulated} currency={route.currency} />}
           <ol className="stages">
             {steps(run.stages, run.at, stepOf).map(({ key, state }) => (
               <li key={key} className={state === "now" && run.error ? "" : state}>
@@ -487,3 +511,30 @@ function Quote({ q, route }: { q: Q; route: Route }) {
 }
 const SYMBOL: Record<string, string> = { NGN: "₦", GHS: "₵", TRY: "₺", USD: "$" };
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+const PLACE: Record<string, string> = { solana: "Solana", base: "Base", ethereum: "Ethereum", stellar: "Stellar" };
+
+function Receipt({ txs, simulated, currency }: { txs: Run["txs"]; simulated: boolean; currency: string }) {
+  const links = txs.flatMap(({ where, hash }) => {
+    const href = explorerUrl(where, hash);
+    return href ? [{ href, label: where === "stellar" ? "Paid on Stellar" : `Sent on ${PLACE[where] ?? where}` }] : [];
+  });
+  if (!links.length && !simulated) return null;
+  return (
+    <p className="receipt">
+      {links.map((l, i) => (
+        <span key={l.href}>
+          {i > 0 && " · "}
+          <a href={l.href} target="_blank" rel="noopener noreferrer">
+            {l.label}
+          </a>
+        </span>
+      ))}
+      {simulated && (
+        <small>
+          Testnet {currency} payouts are simulated, so your USDC went to PinkBunny and no {currency} was sent.
+        </small>
+      )}
+    </p>
+  );
+}

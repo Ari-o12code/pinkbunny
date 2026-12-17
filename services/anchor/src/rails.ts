@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { TEST_PAYOUT_CAP, payoutMinor } from "@cashout/core/src/testRates";
 export { FEE_BPS, amountOutMinor, payoutMinor } from "@cashout/core/src/testRates";
 import type { Store, Withdrawal } from "./store.js";
+import { TEST_ACCOUNT } from "@cashout/core/src/payoutAccount";
 
 export interface Bank {
   name: string;
@@ -23,7 +24,7 @@ export interface Rail {
 }
 
 /** Paystack documents this Zenith Bank account for test transfer recipients. */
-export const PAYSTACK_TEST_ACCOUNT = { bankCode: "057", account: "1000000001" };
+export const PAYSTACK_TEST_ACCOUNT = { bankCode: "057", account: TEST_ACCOUNT.NGN!.account };
 
 export const simulatedRail: Rail = {
   banks: async () => [],

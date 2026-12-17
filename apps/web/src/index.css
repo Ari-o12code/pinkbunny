@@ -314,6 +314,29 @@ button.ghost {
   color: var(--ink);
   margin-top: 8px;
 }
+button.link {
+  display: inline;
+  width: auto;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 700;
+  background: none;
+  color: var(--pink-600);
+  text-decoration: underline;
+  border-radius: 0;
+}
+button.link:hover {
+  background: none;
+}
+.receipt {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+.receipt small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
 dl {
   display: grid;
   grid-template-columns: auto 1fr;

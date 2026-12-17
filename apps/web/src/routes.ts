@@ -16,6 +16,8 @@ export type Route = {
   p2p?: boolean;
   /** The anchor is someone else's and sets its own fee. */
   externalFee?: boolean;
+  /** No provider on testnet, so the anchor records the payout without sending money. */
+  simulated?: boolean;
 };
 
 const OWN = "PinkBunny test anchor (SEP-24)";
@@ -34,6 +36,7 @@ export const ROUTES: Route[] = [
     rail: "Mobile money",
     via: OWN,
     anchor: ANCHOR_DOMAIN,
+    simulated: true,
   }),
   route({
     id: "try-bank",
@@ -42,6 +45,7 @@ export const ROUTES: Route[] = [
     rail: "Bank",
     via: OWN,
     anchor: ANCHOR_DOMAIN,
+    simulated: true,
   }),
   route({
     id: "usd-bank",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  TEST_ACCOUNT,
   accountError,
   amountError,
   defaultAmount,
@@ -72,5 +73,11 @@ describe("formatFee", () => {
   it("never shows a fee below a thousandth as zero", () => {
     expect(formatFee(201n)).toBe("<0.001 USDC");
     expect(formatFee(600n)).toBe("~0.001 USDC");
+  });
+});
+
+describe("test accounts", () => {
+  it("are valid for their own currency", () => {
+    for (const [cur, t] of Object.entries(TEST_ACCOUNT)) expect(accountError(cur, t.account), cur).toBeNull();
   });
 });
