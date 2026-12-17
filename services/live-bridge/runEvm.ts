@@ -7,7 +7,9 @@ import {
   EVM,
   buildEvmBurn,
   checkAttestedMessage,
+  fetchBridgeFees,
   guardEvmBurn,
+  planBridge,
   pollAttestation,
   units6ToString,
   usdcToUnits6,
@@ -69,7 +71,9 @@ async function waitForFunding() {
 
 async function bridge(c: EvmChain) {
   const { reader, wallet } = clients(c);
-  const [approve, burn] = buildEvmBurn({ chain: c, amount: AMOUNT, recipient: user.publicKey() });
+  const plan = planBridge(await fetchBridgeFees().catch(() => null), EVM[c].domain, AMOUNT);
+  log(`${c} ${plan.fast ? `fast transfer, max fee ${units6ToString(plan.maxFee)} USDC` : "standard transfer"}`);
+  const [approve, burn] = buildEvmBurn({ chain: c, amount: AMOUNT, recipient: user.publicKey(), plan });
   guardEvmBurn(c, burn, user.publicKey(), CAP);
   const a = await wallet.sendTransaction(approve);
   if ((await reader.waitForTransactionReceipt({ hash: a })).status !== "success")
@@ -77,7 +81,8 @@ async function bridge(c: EvmChain) {
   const hash = await wallet.sendTransaction(burn);
   if ((await reader.waitForTransactionReceipt({ hash })).status !== "success") throw new Error(`${c} burn failed`);
   log(`E4 ${c} burn sent ${hash}`);
-  summary(`${c} burn: \`${hash}\`\n`);
+  summary(`${c} ${plan.fast ? "fast" : "standard"} burn: \`${hash}\`\n`);
+  const burned = Date.now();
 
   const att = await pollAttestation({
     sourceDomain: EVM[c].domain,
@@ -92,7 +97,10 @@ async function bridge(c: EvmChain) {
     sourceDomain: EVM[c].domain,
   });
   if (!chk.ok) throw new Error(`E5 attested message mismatch: ${chk.problems.join("; ")}`);
-  log(`E5 ${c} attestation complete and matches`);
+  const secs = Math.round((Date.now() - burned) / 1000);
+  const fee = units6ToString(chk.parsed.burn.feeExecuted);
+  log(`E5 ${c} attestation complete and matches after ${secs}s, Circle fee ${fee} USDC`);
+  summary(`${c} attested after ${secs}s, Circle fee ${fee} USDC, ${units6ToString(chk.netAmount)} USDC minted\n`);
   await mintAndForward(sponsor, user, att, log);
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { units6ToString } from "@cashout/core/src/amount";
 import type { Bank } from "@cashout/core/src/p2pClient";
-import { runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
+import { SOURCE_DOMAIN, runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
+import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { APP_NAME } from "./brand";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
 import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
@@ -62,6 +63,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const [run, setRun] = useState<Run | null>(null);
   const [bankCode, setBankCode] = useState("");
   const [p2p, setP2p] = useState<P2pOptions | null>(null);
+  const [fees, setFees] = useState<BridgeFees | null>(null);
   const arrived = useRef<(() => void) | null>(null);
   const askedP2p = useRef(false);
   const route = ROUTES.find((r) => r.id === routeId)!;
@@ -72,16 +74,32 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
     askedP2p.current = true;
     import("./services/anchor").then((a) => a.p2pOptions(route.anchor!)).then(setP2p, () => setP2p("failed"));
   }, [route]);
+  useEffect(() => {
+    import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
+  }, []);
   const banks = typeof p2p === "object" && p2p ? p2p.banks : [];
   const p2pOpen = typeof p2p === "object" && !!p2p?.open;
 
   const q = useMemo(() => {
     const units = parseUsdc(amount) ?? 0n;
-    const fee = route.externalFee ? 0n : feeFor(units, FEE_BPS);
-    const full = route.externalFee ? Number(units) / 1e6 : amountOutMinor(units6ToString(units), route.currency) / 100;
+    const domain = SOURCE_DOMAIN[chain.id];
+    const plan = chain.kind === "bridge" ? planBridge(fees, domain, units) : STANDARD_PLAN;
+    const net = units > plan.maxFee ? units - plan.maxFee : 0n;
+    const fee = plan.maxFee + (route.externalFee ? 0n : feeFor(net, FEE_BPS));
+    const full = route.externalFee ? Number(net) / 1e6 : amountOutMinor(units6ToString(net), route.currency) / 100;
     const capped = route.testCap !== undefined && full > route.testCap;
-    return { units, fee, full, capped, receive: capped ? route.testCap! : full };
-  }, [amount, route]);
+    const fastPct = plan.fast ? (fees?.fast[domain] ?? 0) / 10_000 : 0;
+    return {
+      units,
+      plan,
+      fee,
+      fastPct,
+      full,
+      capped,
+      receive: capped ? route.testCap! : full,
+      bridged: chain.kind === "bridge",
+    };
+  }, [amount, route, chain, fees]);
   const amountErr = amountError(amount);
   const accountErr = accountError(route.currency, account);
   const bankErr = route.p2p && banks.length && !banks.some((b) => b.code === bankCode) ? "Pick your bank" : "";
@@ -99,6 +117,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
           chain,
           anchor: route.anchor!,
           amount: units6ToString(q.units),
+          plan: q.plan,
           currency: route.currency,
           account: normalizeAccount(account),
           mobile: false,
@@ -148,6 +167,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
           chain,
           anchor: route.anchor,
           amount: units6ToString(q.units),
+          plan: q.plan,
           currency: route.currency,
           account: normalizeAccount(account),
           mobile: route.rail === "Mobile money",
@@ -278,7 +298,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               {formatUsdc(q.units)} USDC on {chain.label}
             </dd>
             <dt>Fee</dt>
-            <dd>{route.externalFee ? "Set by the Stellar test anchor" : `${formatUsdc(q.fee)} USDC`}</dd>
+            <dd>{feeText(q, route)}</dd>
             <dt>To</dt>
             <dd>
               {route.label}, {route.p2p && bankCode ? `${banks.find((b) => b.code === bankCode)?.name}, ` : ""}
@@ -346,10 +366,30 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   );
 }
 
-type Q = { fee: bigint; full: number; receive: number; capped: boolean };
+type Q = {
+  plan: BridgePlan;
+  fee: bigint;
+  fastPct: number;
+  full: number;
+  receive: number;
+  capped: boolean;
+  bridged: boolean;
+};
+
+const feeText = (q: Q, route: Route) => {
+  const circle = q.plan.fast ? `Circle's ${q.fastPct}% fast-transfer fee` : "";
+  if (route.externalFee)
+    return circle ? `${formatUsdc(q.fee)} USDC for ${circle}, plus the anchor's fee` : "Set by the Stellar test anchor";
+  return `${formatUsdc(q.fee)} USDC (0.5%${circle ? ` plus ${circle}` : ""})`;
+};
 
 function Quote({ q, route }: { q: Q; route: Route }) {
   const cur = route.currency;
+  const arrives = q.bridged
+    ? q.plan.fast
+      ? " Reaches Stellar in about a minute."
+      : " Reaches Stellar in about 20 minutes."
+    : "";
   const note = route.externalFee
     ? "Before the Stellar test anchor's own fee."
     : q.capped
@@ -358,12 +398,15 @@ function Quote({ q, route }: { q: Q; route: Route }) {
   return (
     <div className="quote">
       <span>Fee</span>
-      <span>{route.externalFee ? "Set by the anchor" : `${formatUsdc(q.fee)} USDC (0.5%)`}</span>
+      <span>{feeText(q, route)}</span>
       <span>You receive</span>
       <b>
         {fmt(q.receive)} {cur}
       </b>
-      <small>{note}</small>
+      <small>
+        {note}
+        {arrives}
+      </small>
     </div>
   );
 }

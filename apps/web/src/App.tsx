@@ -5,7 +5,7 @@ import { Illustration } from "./Illustration";
 
 const STEPS = [
   "Send USDC from Solana, Base or Ethereum, or USDC and XLM from a Stellar wallet.",
-  "It settles on Stellar. We cover network fees and take 0.5%.",
+  "It settles on Stellar in about a minute. We cover network fees and take 0.5%, plus Circle's fast-transfer fee of about 0.01%.",
   "Cash lands in your bank or mobile money account.",
 ];
 

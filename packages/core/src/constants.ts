@@ -53,3 +53,5 @@ export const IRIS_SANDBOX = "https://iris-api-sandbox.circle.com";
 
 // Standard (finalized) transfer: no fee taken by Circle.
 export const FINALITY_STANDARD = 2000;
+// Fast transfer: Circle attests before finality for a small fee.
+export const FINALITY_FAST = 1000;

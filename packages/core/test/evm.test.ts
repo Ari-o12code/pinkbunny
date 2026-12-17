@@ -3,6 +3,8 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { decodeFunctionData, encodeFunctionData } from "viem";
 import {
   DOMAIN,
+  FINALITY_FAST,
+  planBridge,
   EVM,
   EVM_ABI,
   EvmBurnGuardError,
@@ -43,8 +45,15 @@ describe("EVM burn", () => {
     const [, burn] = buildEvmBurn({ chain: "baseSepolia", amount, recipient: user });
     expect(() => guardEvmBurn("baseSepolia", burn, Keypair.random().publicKey())).toThrow(/recipient/);
     expect(() => guardEvmBurn("baseSepolia", burn, user, 1n)).toThrow(/cap/);
-    const [, greedy] = buildEvmBurn({ chain: "baseSepolia", amount, recipient: user, maxFee: amount });
-    expect(() => guardEvmBurn("baseSepolia", greedy, user)).toThrow(/maxFee/);
+    const greedy = { fast: true, maxFee: amount, finality: FINALITY_FAST };
+    const [, g] = buildEvmBurn({ chain: "baseSepolia", amount, recipient: user, plan: greedy });
+    expect(() => guardEvmBurn("baseSepolia", g, user)).toThrow(/maxFee/);
+    const fast = planBridge({ allowance: 1000, fast: { 6: 130 } }, 6, amount);
+    const [, f] = buildEvmBurn({ chain: "baseSepolia", amount, recipient: user, plan: fast });
+    expect(() => guardEvmBurn("baseSepolia", f, user)).not.toThrow();
+    const { args } = decodeFunctionData({ abi: EVM_ABI, data: f.data });
+    expect(args?.[5]).toBe(fast.maxFee);
+    expect(args?.[6]).toBe(FINALITY_FAST);
   });
 
   it("guard rejects a mint to an address other than the forwarder", () => {

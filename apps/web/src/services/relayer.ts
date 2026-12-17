@@ -2,6 +2,7 @@
 import { Account, BASE_FEE, FeeBumpTransaction, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import { STELLAR } from "@cashout/core/src/constants";
+import type { BridgeFees } from "@cashout/core/src/bridgeFee";
 import { checkSponsoredAccountTx } from "@cashout/core/src/sponsorPolicy";
 import { testnetUsdc } from "@cashout/core/src/sponsor";
 import { RELAYER_URL } from "./config";
@@ -43,6 +44,22 @@ export async function openAccount(
   const sent = await post(f, `${base}/v1/accounts/submit`, { transaction: tx.toXDR() });
   if (!sent.ok) throw new RelayerError(await reason(sent), sent.status);
   return "opened";
+}
+
+/** Circle's fast-transfer fees through the relayer. Null means quote a standard transfer. */
+export async function bridgeFees(base = RELAYER_URL, f: Fetch = fetch): Promise<BridgeFees | null> {
+  try {
+    const r = await f(`${base}/v1/bridge-fees`);
+    if (!r.ok) return null;
+    const d = (await r.json()) as Partial<BridgeFees>;
+    if (typeof d.allowance !== "number" || typeof d.fast !== "object" || !d.fast) return null;
+    const fast: BridgeFees["fast"] = {};
+    for (const [k, v] of Object.entries(d.fast))
+      if (Number.isInteger(v) && v! >= 0 && v! <= 10_000) fast[Number(k)] = v;
+    return { allowance: d.allowance, fast };
+  } catch {
+    return null;
+  }
 }
 
 export interface MintRequest {

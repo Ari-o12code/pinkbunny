@@ -1,6 +1,7 @@
 // Approve and depositForBurnWithHook calls for Base and Ethereum, per Circle's stellar-cctp examples.
 import { decodeFunctionData, encodeFunctionData, getAddress, parseAbi, type Hex } from "viem";
-import { DOMAIN, EVM, FINALITY_STANDARD, STELLAR, type EvmChain } from "./constants.js";
+import { DOMAIN, EVM, STELLAR, type EvmChain } from "./constants.js";
+import { STANDARD_PLAN, checkFeeTerms, type BridgePlan } from "./bridgeFee.js";
 import { contractToBytes32, eq, fromHex, toHex } from "./bytes32.js";
 import { decodeForwarderHookData, encodeForwarderHookData } from "./hookData.js";
 
@@ -18,12 +19,12 @@ export interface EvmBurnInput {
   chain: EvmChain;
   amount: bigint; // USDC base units (6 decimals)
   recipient: string; // the user's Stellar account
-  maxFee?: bigint;
+  plan?: BridgePlan;
 }
 
 const hex = (b: Uint8Array): Hex => `0x${toHex(b)}`;
 
-export function buildEvmBurn({ chain, amount, recipient, maxFee = 0n }: EvmBurnInput): [EvmCall, EvmCall] {
+export function buildEvmBurn({ chain, amount, recipient, plan = STANDARD_PLAN }: EvmBurnInput): [EvmCall, EvmCall] {
   const c = EVM[chain];
   const fwd = hex(contractToBytes32(STELLAR.cctpForwarder));
   const approve = encodeFunctionData({ abi: EVM_ABI, functionName: "approve", args: [c.messengerV2, amount] });
@@ -36,8 +37,8 @@ export function buildEvmBurn({ chain, amount, recipient, maxFee = 0n }: EvmBurnI
       fwd,
       c.usdc,
       fwd,
-      maxFee,
-      FINALITY_STANDARD,
+      plan.maxFee,
+      plan.finality,
       hex(encodeForwarderHookData(recipient)),
     ],
   });
@@ -58,7 +59,7 @@ export function guardEvmBurn(chain: EvmChain, call: EvmCall, expectedRecipient: 
   if (getAddress(call.to) !== getAddress(c.messengerV2)) fail("wrong contract");
   const { functionName, args } = decodeFunctionData({ abi: EVM_ABI, data: call.data });
   if (functionName !== "depositForBurnWithHook") fail("not a depositForBurnWithHook call");
-  const [amount, domain, mintRecipient, burnToken, destinationCaller, maxFee, , hookData] = args as readonly [
+  const [amount, domain, mintRecipient, burnToken, destinationCaller, maxFee, finality, hookData] = args as readonly [
     bigint,
     number,
     Hex,
@@ -78,5 +79,5 @@ export function guardEvmBurn(chain: EvmChain, call: EvmCall, expectedRecipient: 
   if (h.recipient !== expectedRecipient) fail("hook recipient is not the expected Stellar account");
   if (amount <= 0n) fail("amount must be positive");
   if (maxAmount !== undefined && amount > maxAmount) fail("amount over the test cap");
-  if (maxFee >= amount) fail("maxFee would eat the whole amount");
+  checkFeeTerms(amount, maxFee, finality, fail);
 }

@@ -4,6 +4,7 @@ import { DOMAIN, SOLANA, STELLAR } from "./constants.js";
 import { contractToBytes32, eq } from "./bytes32.js";
 import { decodeBurnParams } from "./solanaBurn.js";
 import { decodeForwarderHookData } from "./hookData.js";
+import { checkFeeTerms } from "./bridgeFee.js";
 
 export interface GuardContext {
   expectedRecipient: string; // the user's hidden Stellar account
@@ -33,5 +34,5 @@ export function guardBurn(ix: TransactionInstruction, ctx: GuardContext): void {
   }
   if (p.amount <= 0n) fail("amount must be positive");
   if (ctx.maxAmount !== undefined && p.amount > ctx.maxAmount) fail("amount over the test cap");
-  if (p.maxFee >= p.amount) fail("maxFee would eat the whole amount");
+  checkFeeTerms(p.amount, p.maxFee, p.minFinalityThreshold, fail);
 }

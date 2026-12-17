@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { BridgeFees } from "@cashout/core/src/bridgeFee";
 import { CHAINS } from "./chains";
-import { checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
+import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
+import { formatUsdc, parseUsdc } from "./validate";
 
 export interface Order {
   merchant: string;
@@ -26,7 +28,11 @@ const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e: CheckoutEvent) => void }) {
   const [chainId, setChainId] = useState(CHAINS.some((c) => c.id === order?.chainId) ? order!.chainId! : CHAINS[0].id);
   const [run, setRun] = useState<Run | null>(null);
+  const [fees, setFees] = useState<BridgeFees | null>(null);
   const chain = CHAINS.find((c) => c.id === chainId)!;
+  useEffect(() => {
+    import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
+  }, []);
   if (!order) return <p className="err">This checkout link is missing the merchant or the amount.</p>;
   const label = (id: CheckoutStage) =>
     ({
@@ -61,6 +67,9 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     }
   }
 
+  const price = parseUsdc(order.amount) ?? 0n;
+  const transferFee = chain.kind === "bridge" && price > 0n ? checkoutBurn(fees, chain.id, price).gross - price : 0n;
+
   if (!run)
     return (
       <div>
@@ -83,6 +92,12 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
           </div>
         </fieldset>
         <dl>
+          {transferFee > 0n && (
+            <>
+              <dt>Transfer fee</dt>
+              <dd>{formatUsdc(transferFee)} USDC to Circle for a fast transfer</dd>
+            </>
+          )}
           <dt>Paid to</dt>
           <dd>{short(order.merchant)} on Stellar testnet</dd>
           {order.reference && (

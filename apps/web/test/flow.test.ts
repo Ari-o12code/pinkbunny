@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import type { P2pStatus } from "@cashout/core/src/p2pClient";
+import { planBridge, type BridgeFees } from "@cashout/core/src/bridgeFee";
 import {
   payoutFrom,
   runCashOut,
@@ -20,7 +21,7 @@ const READY: Status = {
   withdraw_memo_type: "text",
 };
 
-function deps(statuses: Status[], p2p: P2pStatus[] = []) {
+function deps(statuses: Status[], p2p: P2pStatus[] = [], fees: BridgeFees | null = null) {
   const calls: string[] = [];
   let i = 0;
   let j = 0;
@@ -28,7 +29,12 @@ function deps(statuses: Status[], p2p: P2pStatus[] = []) {
   const d: FlowDeps = {
     sourceWallet: async (chain) => (
       calls.push(`wallet:${chain}`),
-      { burn: async (amount, to) => (calls.push(`burn:${amount}:${to}`), "0xburn") }
+      {
+        burn: async (amount, to, plan) => (
+          calls.push(`burn:${amount}:${to}${plan?.fast ? `:fast:${plan.maxFee}` : ""}`),
+          "0xburn"
+        ),
+      }
     ),
     deviceSigner: async () => signer("GDEVICE"),
     stellarWallet: async () => signer("GFREIGHTER"),
@@ -38,6 +44,7 @@ function deps(statuses: Status[], p2p: P2pStatus[] = []) {
       { id: "w1", url: "https://anchor.test/form", status: async () => statuses[Math.min(i++, statuses.length - 1)] }
     ),
     requestMint: async (q) => calls.push(`mint:${q.source_domain}:${q.tx_hash}:${q.recipient}`),
+    bridgeFees: async () => fees,
     payAnchor: async (s, p) => (calls.push(`pay:${s.publicKey()}:${p.amount}:${p.memo}`), "abcdef123"),
     payFromWallet: async (s, p) => (calls.push(`wallet-pay:${s.publicKey()}:${p.amount}`), "fedcba321"),
     startP2p: async (q) => (
@@ -93,6 +100,24 @@ describe("cash-out flow", () => {
       "mint:5:0xburn:GDEVICE",
       "pay:GDEVICE:25.0000000:m1",
     ]);
+  });
+
+  it("takes Circle's fast fee out of what the anchor is asked to pay out", async () => {
+    const fees = { allowance: 1000, fast: { 6: 130 } };
+    const plan = planBridge(fees, 6, 25_000_000n);
+    const ready = { ...READY, amount_in: "24.9967500" };
+    const { d, calls } = deps([ready, { status: "completed" }], [], fees);
+    await runCashOut({ ...base, chain: { id: "base", kind: "bridge" }, plan }, d, progress().on);
+    expect(calls).toContain("start:anchor.test:GDEVICE:24.996750:NGN");
+    expect(calls).toContain("burn:25000000:GDEVICE:fast:3250");
+  });
+
+  it("falls back to a standard burn when Circle's fast fee went up", async () => {
+    const plan = planBridge({ allowance: 1000, fast: { 6: 130 } }, 6, 25_000_000n);
+    const ready = { ...READY, amount_in: "24.9967500" };
+    const { d, calls } = deps([ready, { status: "completed" }], [], { allowance: 1000, fast: { 6: 500 } });
+    await runCashOut({ ...base, chain: { id: "base", kind: "bridge" }, plan }, d, progress().on);
+    expect(calls).toContain("burn:25000000:GDEVICE");
   });
 
   it("pays straight from Freighter for Stellar and links the form when no popup opened", async () => {

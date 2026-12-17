@@ -1,7 +1,8 @@
 // Runs one cash-out end to end: wallet, payout details at the anchor, funds onto Stellar, payment, payout.
 import type { TxSigner } from "@cashout/core/src/anchor";
-import { usdcToUnits6 } from "@cashout/core/src/amount";
+import { units6ToString, usdcToUnits6 } from "@cashout/core/src/amount";
 import { DOMAIN } from "@cashout/core/src/constants";
+import { STANDARD_PLAN, confirmPlan, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import type { Payout } from "./memo";
 import type { P2pRun, Withdrawal } from "./anchor";
 import type { EscrowRequest, P2pStatus } from "@cashout/core/src/p2pClient";
@@ -10,7 +11,7 @@ export type StageId = "connect" | "account" | "details" | "send" | "bridge" | "p
 export type Status = Record<string, string | undefined>;
 
 export interface BridgeWallet {
-  burn(amount: bigint, stellarRecipient: string): Promise<string>;
+  burn(amount: bigint, stellarRecipient: string, plan?: BridgePlan): Promise<string>;
 }
 
 export interface FlowDeps {
@@ -27,6 +28,8 @@ export interface FlowDeps {
     mobile: boolean;
   }): Promise<Withdrawal>;
   requestMint(q: { source_domain: number; tx_hash: string; recipient: string }): Promise<unknown>;
+  /** Circle's current fast fees, or null when they cannot be read. */
+  bridgeFees(): Promise<BridgeFees | null>;
   payAnchor(s: TxSigner, p: Payout): Promise<string>;
   payFromWallet(s: TxSigner, p: Payout): Promise<string>;
   startP2p(q: {
@@ -50,6 +53,8 @@ export interface CashOut {
   currency: string;
   account: string;
   mobile: boolean;
+  /** The bridge terms quoted to the user. Circle's fee comes out of `amount` before the payout. */
+  plan?: BridgePlan;
   /** A window the caller opened during the click, so the browser lets it through. */
   popup?: { location: { href: string }; close(): void; closed?: boolean } | null;
 }
@@ -123,19 +128,40 @@ async function connect(q: CashOut, deps: FlowDeps, on: Progress) {
   return { source, signer };
 }
 
-/** Moves USDC from the source chain onto the user's Stellar account. */
+/** What reaches Stellar after Circle's fee, as the anchor and escrow expect it. */
+export const netOf = (q: CashOut) => {
+  const fee = q.chain.kind === "bridge" ? (q.plan ?? STANDARD_PLAN).maxFee : 0n;
+  return fee ? units6ToString(toUnits6(q.amount) - fee) : q.amount;
+};
+
+/** Re-reads Circle's fees just before the burn. A dearer or missing fast tier falls back to standard. */
+export async function burnPlan(deps: Pick<FlowDeps, "bridgeFees">, chain: string, gross: bigint, planned: BridgePlan) {
+  if (!planned.fast) return STANDARD_PLAN;
+  const fees = await deps.bridgeFees().catch(() => null);
+  return confirmPlan(planned, planBridge(fees, SOURCE_DOMAIN[chain], gross));
+}
+
+export const bridgeNote = (plan: BridgePlan) =>
+  plan.fast
+    ? "Circle confirms the transfer, usually within a minute"
+    : "Circle confirms the transfer, which takes about 20 minutes on testnet";
+
+/** Moves USDC from the source chain onto the user's Stellar account. `net` is what must arrive. */
 async function bridgeIn(
   source: BridgeWallet,
   chain: string,
-  amount: string,
+  net: string,
+  planned: BridgePlan,
   signer: TxSigner,
   deps: FlowDeps,
   on: Progress,
 ) {
   on.stage("send");
-  const burnTx = await source.burn(toUnits6(amount), signer.publicKey());
+  const gross = toUnits6(net) + planned.maxFee;
+  const plan = await burnPlan(deps, chain, gross, planned);
+  const burnTx = await source.burn(gross, signer.publicKey(), plan);
   on.stage("bridge");
-  on.note("Circle confirms the transfer, which takes a few minutes on testnet");
+  on.note(bridgeNote(plan));
   await deps.requestMint({ source_domain: SOURCE_DOMAIN[chain], tx_hash: burnTx, recipient: signer.publicKey() });
 }
 
@@ -146,7 +172,7 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
   const w = await deps.startWithdrawal({
     domain: q.anchor,
     signer,
-    amount: q.amount,
+    amount: netOf(q),
     currency: q.currency,
     account: q.account,
     mobile: q.mobile,
@@ -166,7 +192,7 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
 
   let hash: string;
   if (source) {
-    await bridgeIn(source, q.chain.id, payout.amount, signer, deps, on);
+    await bridgeIn(source, q.chain.id, payout.amount, q.plan ?? STANDARD_PLAN, signer, deps, on);
     on.stage("pay");
     hash = await deps.payAnchor(signer, payout);
   } else {
@@ -206,12 +232,12 @@ export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps,
   const run = await deps.startP2p({
     domain: q.anchor,
     signer,
-    amount: q.amount,
+    amount: netOf(q),
     account: q.account,
     bankCode: q.bankCode,
   });
   const { order } = run;
-  if (source) await bridgeIn(source, q.chain.id, order.amount, signer, deps, on);
+  if (source) await bridgeIn(source, q.chain.id, order.amount, q.plan ?? STANDARD_PLAN, signer, deps, on);
   else await deps.holdUsdc(signer, order.amount);
 
   on.stage("lock");

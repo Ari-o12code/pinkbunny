@@ -344,7 +344,7 @@ ${
     const out = payoutMinor(amount, cur);
     const full = amountOutMinor(amount, cur);
     const cap = out < full ? `<br>Test payouts send at most ${TEST_PAYOUT_CAP.NGN} NGN.` : "";
-    return `<p>You send ${esc(amount)} USDC. Fee ${feeString(amount).replace(/0+$/, "").replace(/\.$/, "")} USDC (${FEE_BPS / 100}%).<br>You receive <strong>${money(out)} ${esc(cur)}</strong> at the reference rate 1 USDC = ${TEST_RATES[cur]} ${esc(cur)} (${RATES_AS_OF}).${cap}</p>`;
+    return `<p>Paid on Stellar: ${esc(amount)} USDC. Our fee ${feeString(amount).replace(/0+$/, "").replace(/\.$/, "")} USDC (${FEE_BPS / 100}%).<br>You receive <strong>${money(out)} ${esc(cur)}</strong> at the reference rate 1 USDC = ${TEST_RATES[cur]} ${esc(cur)} (${RATES_AS_OF}).${cap}</p>`;
   };
 
   app.get("/sep24/webapp/:id", async (c) => {

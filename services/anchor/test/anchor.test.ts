@@ -206,7 +206,7 @@ describe("SEP-24 withdraw", () => {
     const ok = await post({ amount: "25", currency: "NGN", payout_account: "0123 456 789" });
     expect(ok.status).toBe(200);
     const done = await ok.text();
-    expect(done).toContain("Fee 0.125 USDC (0.5%)");
+    expect(done).toContain("Our fee 0.125 USDC (0.5%)");
     expect(done).toContain("You receive <strong>50.00 NGN</strong>");
     expect((await post({ amount: "25", currency: "NGN", payout_account: "0123456789" })).status).toBe(403);
 

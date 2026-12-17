@@ -1,6 +1,6 @@
 // Network wiring shared by the local and hosted relayer. Secrets come from the environment.
 import { Account, Horizon, Keypair, NotFoundError, rpc } from "@stellar/stellar-sdk";
-import { IRIS_SANDBOX, STELLAR, type IrisMessage } from "@cashout/core";
+import { IRIS_SANDBOX, STELLAR, fetchBridgeFees, type IrisMessage } from "@cashout/core";
 import type { RelayerDeps } from "./app.js";
 
 type Env = Record<string, string | undefined>;
@@ -45,6 +45,7 @@ export function networkDeps(env: Env, clientId: RelayerDeps["clientId"]): Omit<R
       const m = ((await r.json()) as { messages?: IrisMessage[] }).messages?.[0];
       return m?.status === "complete" && m.attestation && m.attestation !== "PENDING" ? m : null;
     },
+    getBridgeFees: () => fetchBridgeFees(),
     loadAccount: async (id) => {
       try {
         const a = await horizon.loadAccount(id);

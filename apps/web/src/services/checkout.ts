@@ -1,7 +1,8 @@
 // Pays a merchant in USDC on Stellar from any supported chain. The merchant's account receives it directly.
 import type { TxSigner } from "@cashout/core/src/anchor";
 import { units6ToString } from "@cashout/core/src/amount";
-import { SOURCE_DOMAIN, toUnits6, type BridgeWallet } from "./flow";
+import { STANDARD_PLAN, grossForNet, planBridge, type BridgeFees } from "@cashout/core/src/bridgeFee";
+import { SOURCE_DOMAIN, bridgeNote, toUnits6, type BridgeWallet } from "./flow";
 import type { Payout } from "./memo";
 
 export type CheckoutStage = "connect" | "send" | "bridge" | "pay";
@@ -15,6 +16,7 @@ export interface CheckoutDeps {
     recipient: string;
   }): Promise<{ hash: string; amount: string }>;
   payFromWallet(s: TxSigner, p: Payout): Promise<string>;
+  bridgeFees(): Promise<BridgeFees | null>;
   acceptsUsdc(account: string): Promise<boolean>;
 }
 
@@ -24,6 +26,16 @@ export interface CheckoutOrder {
   amount: string;
   /** Text memo on Stellar wallet payments. Bridged payments are matched by their transaction. */
   reference: string;
+}
+
+/** What the payer burns so the merchant still receives the full price after Circle's fast fee. */
+export function checkoutBurn(fees: BridgeFees | null, chainId: string, price: bigint) {
+  const domain = SOURCE_DOMAIN[chainId];
+  const rate = fees?.fast[domain];
+  if (rate === undefined) return { gross: price, plan: STANDARD_PLAN };
+  const gross = grossForNet(price, rate);
+  const plan = planBridge(fees, domain, gross);
+  return plan.fast ? { gross, plan } : { gross: price, plan };
 }
 
 export const checkoutStages = (kind: "bridge" | "native"): CheckoutStage[] =>
@@ -45,9 +57,10 @@ export async function runCheckout(
   }
   const source = await deps.sourceWallet(q.chain.id);
   on.stage("send");
-  const burnTx = await source.burn(toUnits6(q.amount), q.merchant);
+  const { gross, plan } = checkoutBurn(await deps.bridgeFees().catch(() => null), q.chain.id, toUnits6(q.amount));
+  const burnTx = await source.burn(gross, q.merchant, plan);
   on.stage("bridge");
-  on.note("Circle confirms the transfer, which takes a few minutes on testnet");
+  on.note(bridgeNote(plan));
   const minted = await deps.requestMint({
     source_domain: SOURCE_DOMAIN[q.chain.id],
     tx_hash: burnTx,

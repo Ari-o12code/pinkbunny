@@ -3,6 +3,7 @@ import { createPublicClient, createWalletClient, custom, parseAbi, type EIP1193P
 import { baseSepolia, sepolia } from "viem/chains";
 import { EVM, type EvmChain } from "@cashout/core/src/constants";
 import { buildEvmBurn, guardEvmBurn } from "@cashout/core/src/evmBurn";
+import { STANDARD_PLAN, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { WalletError } from "./freighter";
 
 const CHAINS = { baseSepolia, ethereumSepolia: sepolia } as const;
@@ -11,7 +12,7 @@ const ERC20 = parseAbi(["function allowance(address owner, address spender) view
 export interface EvmWallet {
   address: Hex;
   /** Approves if needed, then burns. Returns the burn transaction hash for Circle and the relayer. */
-  burn(amount: bigint, stellarRecipient: string): Promise<Hex>;
+  burn(amount: bigint, stellarRecipient: string, plan?: BridgePlan): Promise<Hex>;
 }
 
 export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider): Promise<EvmWallet> {
@@ -33,8 +34,8 @@ export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider)
   const c = EVM[chainKey];
   return {
     address,
-    async burn(amount, recipient) {
-      const [approve, deposit] = buildEvmBurn({ chain: chainKey, amount, recipient });
+    async burn(amount, recipient, plan = STANDARD_PLAN) {
+      const [approve, deposit] = buildEvmBurn({ chain: chainKey, amount, recipient, plan });
       guardEvmBurn(chainKey, deposit, recipient, amount);
       const allowed = await reader.readContract({
         address: c.usdc,

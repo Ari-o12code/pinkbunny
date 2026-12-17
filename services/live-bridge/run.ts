@@ -3,7 +3,6 @@ import { Connection, Keypair as SolKeypair, PublicKey, Transaction, sendAndConfi
 import { Keypair } from "@stellar/stellar-sdk";
 import {
   DOMAIN,
-  FINALITY_STANDARD,
   SOLANA,
   STELLAR,
   buildDepositForBurnWithHook,
@@ -11,7 +10,9 @@ import {
   checkAttestedMessage,
   contractToBytes32,
   encodeForwarderHookData,
+  fetchBridgeFees,
   guardBurn,
+  planBridge,
   pollAttestation,
   tokenBalance,
   units6ToString,
@@ -72,7 +73,9 @@ async function main() {
     log(`L3 funded: ${solBal / 1e9} SOL, ${units6ToString(usdc)} USDC`);
   }
 
-  // L4: guarded burn.
+  // L4: guarded burn, fast when Circle quotes it.
+  const plan = planBridge(await fetchBridgeFees().catch(() => null), DOMAIN.solana, AMOUNT);
+  log(`${plan.fast ? `fast transfer, max fee ${units6ToString(plan.maxFee)} USDC` : "standard transfer"}`);
   const eventData = await SolKeypair.generate();
   const fwd = contractToBytes32(STELLAR.cctpForwarder);
   const ix = await buildDepositForBurnWithHook(sol.publicKey, eventData.publicKey, {
@@ -80,19 +83,24 @@ async function main() {
     destinationDomain: DOMAIN.stellar,
     mintRecipient: fwd,
     destinationCaller: fwd,
-    maxFee: 0n,
-    minFinalityThreshold: FINALITY_STANDARD,
+    maxFee: plan.maxFee,
+    minFinalityThreshold: plan.finality,
     hookData: encodeForwarderHookData(user.publicKey()),
   });
   guardBurn(ix, { expectedRecipient: user.publicKey(), recipientHasTrustline: trust, maxAmount: CAP });
   const sig = await sendAndConfirmTransaction(conn, new Transaction().add(ix), [sol, eventData]);
   log(`L4 burn sent ${sig}`);
+  const burned = Date.now();
 
   // L5: attestation, then check it is the message we meant.
   const att = await pollAttestation({ sourceDomain: DOMAIN.solana, txHash: sig, onWait: (w) => log(`waiting: ${w}`) });
   const chk = checkAttestedMessage(att.message, { recipient: user.publicKey(), amount: AMOUNT });
   if (!chk.ok) throw new Error(`L5 attested message mismatch: ${chk.problems.join("; ")}`);
-  log("L5 attestation complete and matches");
+  const secs = Math.round((Date.now() - burned) / 1000);
+  log(
+    `L5 attestation complete and matches after ${secs}s, Circle fee ${units6ToString(chk.parsed.burn.feeExecuted)} USDC`,
+  );
+  summary(`Solana attested after ${secs}s, Circle fee ${units6ToString(chk.parsed.burn.feeExecuted)} USDC\n`);
 
   // L6: mint_and_forward, signed by the sponsor; user balance must rise.
   await mintAndForward(sponsor, user, att, log);

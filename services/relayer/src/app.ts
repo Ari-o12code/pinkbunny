@@ -28,6 +28,7 @@ import {
   checkSponsoredPayment,
   mintAndForwardOp,
   signedBy,
+  type BridgeFees,
   type IrisMessage,
   type Meter,
   type Replay,
@@ -41,6 +42,8 @@ export interface RelayerDeps {
   prepare(tx: Transaction): Promise<Transaction>;
   sendInvoke(tx: Transaction | FeeBumpTransaction): Promise<string>;
   getAttestation(sourceDomain: number, txHash: string): Promise<IrisMessage | null>;
+  /** Circle's fast fees and allowance. Without it every quote is a standard transfer. */
+  getBridgeFees?(): Promise<BridgeFees>;
   clientId(c: Context): string;
   meter?: Meter;
   replay?: Replay;
@@ -246,6 +249,20 @@ export function createApp(d: RelayerDeps) {
       return c.json({ hash: await d.sendInvoke(bump) });
     } catch {
       return bad(c, "submission failed", 502);
+    }
+  });
+
+  // Circle's fast-transfer fees, cached so quotes do not hit Circle on every keystroke.
+  let fees: { at: number; value: Promise<BridgeFees> } | null = null;
+  app.get("/v1/bridge-fees", async (c) => {
+    if (!lookups.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    if (!d.getBridgeFees) return c.json({ allowance: 0, fast: {} });
+    if (!fees || Date.now() - fees.at > 60_000) fees = { at: Date.now(), value: d.getBridgeFees() };
+    try {
+      return c.json(await fees.value);
+    } catch {
+      fees = null;
+      return bad(c, "fee service unavailable", 502);
     }
   });
 

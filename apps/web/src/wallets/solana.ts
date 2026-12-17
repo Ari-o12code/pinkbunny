@@ -1,7 +1,8 @@
 // Solana wallets (Phantom, Solflare, Backpack) through the Wallet Standard, for the devnet CCTP burn.
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { guardBurn } from "@cashout/core/src/burnGuard";
-import { DOMAIN, FINALITY_STANDARD, SOLANA, STELLAR } from "@cashout/core/src/constants";
+import { DOMAIN, SOLANA, STELLAR } from "@cashout/core/src/constants";
+import { STANDARD_PLAN, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { contractToBytes32 } from "@cashout/core/src/bytes32";
 import { encodeForwarderHookData } from "@cashout/core/src/hookData";
 import { buildDepositForBurnWithHook } from "@cashout/core/src/solanaBurn";
@@ -59,7 +60,7 @@ async function confirmed(conn: Connection, sig: string, lastValidBlockHeight: bi
 export interface SolanaWallet {
   name: string;
   address: string;
-  burn(amount: bigint, stellarRecipient: string): Promise<string>;
+  burn(amount: bigint, stellarRecipient: string, plan?: BridgePlan): Promise<string>;
 }
 
 export async function connectSolana(
@@ -78,7 +79,7 @@ export async function connectSolana(
   return {
     name: wallet.name,
     address: account.address,
-    async burn(amount, recipient) {
+    async burn(amount, recipient, plan = STANDARD_PLAN) {
       const usdc = await tokenBalance(conn, await associatedTokenAddress(new PublicKey(SOLANA.usdcMint), owner));
       if (usdc < amount) throw new WalletError("Not enough devnet USDC in this wallet");
       const eventData = await Keypair.generate();
@@ -88,8 +89,8 @@ export async function connectSolana(
         destinationDomain: DOMAIN.stellar,
         mintRecipient: forwarder,
         destinationCaller: forwarder,
-        maxFee: 0n,
-        minFinalityThreshold: FINALITY_STANDARD,
+        maxFee: plan.maxFee,
+        minFinalityThreshold: plan.finality,
         hookData: encodeForwarderHookData(recipient),
       });
       guardBurn(ix, { expectedRecipient: recipient, recipientHasTrustline: true });

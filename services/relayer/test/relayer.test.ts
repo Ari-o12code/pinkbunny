@@ -335,3 +335,21 @@ describe("p2p escrow calls", () => {
     expect((await post(app, "/v1/escrow/build", order)).status).toBe(404);
   });
 });
+
+describe("bridge fees", () => {
+  it("serves Circle's fast fees from a short cache", async () => {
+    let calls = 0;
+    const { app } = setup({ getBridgeFees: async () => (calls++, { allowance: 900, fast: { 6: 130 } }) });
+    for (let i = 0; i < 3; i++) {
+      const r = await app.request("/v1/bridge-fees");
+      expect(await r.json()).toEqual({ allowance: 900, fast: { 6: 130 } });
+    }
+    expect(calls).toBe(1);
+  });
+
+  it("reports standard only when no fee source is wired, and 502 when Circle fails", async () => {
+    expect(await (await setup().app.request("/v1/bridge-fees")).json()).toEqual({ allowance: 0, fast: {} });
+    const down = setup({ getBridgeFees: async () => Promise.reject(new Error("iris 503")) });
+    expect((await down.app.request("/v1/bridge-fees")).status).toBe(502);
+  });
+});

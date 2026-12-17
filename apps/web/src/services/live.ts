@@ -27,6 +27,7 @@ export async function liveDeps(): Promise<FlowDeps> {
     openAccount: (s) => relayer.openAccount(s),
     startWithdrawal: anchor.startWithdrawal,
     requestMint: (q) => relayer.requestMint(q),
+    bridgeFees: () => relayer.bridgeFees(),
     payAnchor: (s, p) => relayer.payAnchor(s, p),
     async payFromWallet(s, p) {
       const enough = (await pay.usdcBalance(s.publicKey())) >= Number(p.amount);
@@ -47,6 +48,7 @@ export async function liveCheckoutDeps(): Promise<CheckoutDeps> {
     stellarWallet: deps.stellarWallet,
     payFromWallet: deps.payFromWallet,
     requestMint: (q) => relayer.requestMint(q),
+    bridgeFees: deps.bridgeFees,
     acceptsUsdc: (a) => pay.acceptsUsdc(a),
   };
 }
