@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { accountError, amountError, feeFor, formatFee, normalizeAccount, parseUsdc } from "../src/validate";
+import {
+  accountError,
+  amountError,
+  defaultAmount,
+  feeFor,
+  formatFee,
+  ngnLimitNote,
+  normalizeAccount,
+  parseUsdc,
+} from "../src/validate";
 
 describe("amounts", () => {
   it("parses plain decimals into base units", () => {
@@ -15,6 +24,16 @@ describe("amounts", () => {
     expect(amountError("0.99")).toMatch(/minimum/);
     expect(amountError("5000.000001")).toMatch(/maximum/);
     expect(amountError("5000")).toBeNull();
+  });
+  it("keeps naira to 0.1 USDC and says why", () => {
+    expect(amountError("0.1", "NGN")).toBeNull();
+    expect(amountError("0.11", "NGN")).toMatch(/shared test balance.*0.1 USDC \(about 140 NGN\)/);
+    expect(amountError("0.01", "NGN")).toMatch(/minimum is 0.05/);
+    expect(ngnLimitNote).toMatch(/0.1 USDC, about 140 NGN/);
+  });
+  it("starts at 1 USDC, or the naira limit", () => {
+    expect(defaultAmount("GHS")).toBe("1");
+    expect(defaultAmount("NGN")).toBe("0.1");
   });
   it("rounds the fee up like the contract", () => {
     expect(feeFor(25_000_000n, 50)).toBe(125_000n);

@@ -25,6 +25,30 @@ async function usdcLine(account: string, horizon: string, f: Fetch): Promise<num
   return b ? Number(b.balance) : null;
 }
 
+// Base reserve per ledger entry, plus a little XLM kept back for fees.
+const RESERVE_XLM = 0.5;
+const FEE_BUFFER_XLM = 1;
+
+/** Why the wallet cannot cover `usdc`, counting XLM it could swap, or null when it can or the network cannot tell. */
+export async function stellarShortfall(account: string, usdc: string, horizon = STELLAR.horizon, f: Fetch = fetch) {
+  const r = await f(`${horizon}/accounts/${account}`);
+  if (r.status === 404) return "This Stellar wallet is not funded on testnet yet. Add XLM or USDC, then try again";
+  if (!r.ok) return null;
+  const a = (await r.json()) as {
+    subentry_count: number;
+    balances: { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string }[];
+  };
+  const line = a.balances.find((x) => x.asset_code === "USDC" && x.asset_issuer === STELLAR.usdcIssuer);
+  const held = Number(line?.balance ?? 0);
+  if (held >= Number(usdc)) return null;
+  const xlm = Number(a.balances.find((x) => x.asset_type === "native")?.balance ?? 0);
+  const entries = 2 + a.subentry_count + (line ? 0 : 1);
+  const spendable = xlm - entries * RESERVE_XLM - FEE_BUFFER_XLM;
+  const quote = await quoteXlm(usdc, horizon, f).catch(() => null);
+  if (!quote || spendable >= Number(quote.maxXlm)) return null;
+  return `This wallet holds ${held} USDC and not enough XLM to swap for the ${usdc} USDC you chose. Add funds or lower the amount`;
+}
+
 /** Most XLM to spend for the USDC, from Horizon's best path plus 2% for price movement. */
 export async function quoteXlm(usdc: string, horizon = STELLAR.horizon, f: Fetch = fetch) {
   const u = new URL(`${horizon}/paths/strict-receive`);

@@ -4,8 +4,8 @@ export const TEST_RATES: Readonly<Record<string, number>> = { USD: 1, NGN: 1398.
 export const RATES_AS_OF = "Dec 2026";
 
 // Sandbox payouts draw on one shared test balance, so each is capped, in major units.
-// 50 NGN is the smallest single transfer Paystack accepts.
-export const TEST_PAYOUT_CAP: Readonly<Record<string, number>> = { NGN: 50 };
+// 140 NGN covers the 0.1 USDC naira limit. 50 NGN is the smallest transfer Paystack accepts.
+export const TEST_PAYOUT_CAP: Readonly<Record<string, number>> = { NGN: 140 };
 
 /** Cash-out fee, 0.5%, the same as the escrow contract's test setting. */
 export const FEE_BPS = 50;

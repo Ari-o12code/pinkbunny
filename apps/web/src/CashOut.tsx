@@ -15,6 +15,8 @@ import {
   accountExample,
   accountHint,
   amountError,
+  defaultAmount,
+  ngnLimitNote,
   feeFor,
   formatFee,
   formatUsdc,
@@ -64,8 +66,8 @@ export type CashOutEvent = { event: "stage"; stage: StageId } | { event: "done" 
 
 export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (e: CashOutEvent) => void }) {
   const [chainId, setChainId] = useState(CHAINS.some((c) => c.id === preset.chainId) ? preset.chainId! : CHAINS[0].id);
-  const [amount, setAmount] = useState(preset.amount ?? "25");
   const [routeId, setRouteId] = useState(ROUTES.some((r) => r.id === preset.routeId) ? preset.routeId! : ROUTES[0].id);
+  const [amount, setAmount] = useState(preset.amount ?? defaultAmount(ROUTES.find((r) => r.id === routeId)!.currency));
   const [account, setAccount] = useState("");
   const [step, setStep] = useState<Step>("form");
   const [run, setRun] = useState<Run | null>(null);
@@ -110,7 +112,11 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       loading: chain.kind === "bridge" && fees === undefined,
     };
   }, [amount, route, chain, fees]);
-  const amountErr = amountError(amount);
+  const amountErr = amountError(amount, route.currency);
+  const pickRoute = (r: Route) => {
+    setRouteId(r.id);
+    if (!preset.lock && amountError(amount, r.currency)) setAmount(defaultAmount(r.currency));
+  };
   const accountErr = accountError(route.currency, account);
   const bankErr = route.p2p && banks.length && !banks.some((b) => b.code === bankCode) ? "Pick your bank" : "";
   const valid = !amountErr && !accountErr && !bankErr;
@@ -271,13 +277,14 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               <span>USDC on {chain.label}</span>
             </div>
             {amount && amountErr && <small className="err">{amountErr}</small>}
+            {route.currency === "NGN" && !amountErr && <small>{ngnLimitNote}</small>}
             {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
           </label>
           <fieldset>
             <legend>Where should it land?</legend>
             {(preset.lock ? [route] : ROUTES).map((r) => (
               <label key={r.id} className={`route ${r.id === routeId ? "on" : ""}`}>
-                <input type="radio" name="route" checked={r.id === routeId} onChange={() => setRouteId(r.id)} />
+                <input type="radio" name="route" checked={r.id === routeId} onChange={() => pickRoute(r)} />
                 <span className="badge" aria-hidden>
                   {SYMBOL[r.currency] ?? r.currency.slice(0, 1)}
                 </span>

@@ -12,6 +12,8 @@ export type Status = Record<string, string | undefined>;
 
 export interface BridgeWallet {
   burn(amount: bigint, stellarRecipient: string, plan?: BridgePlan): Promise<string>;
+  /** Why the wallet cannot send `amount`, or null when it can. */
+  shortfall?(amount: bigint): Promise<string | null>;
 }
 
 export interface FlowDeps {
@@ -42,6 +44,8 @@ export interface FlowDeps {
   escrow(s: TxSigner, policy: { contract: string; lps: string[] }, req: EscrowRequest): Promise<string>;
   /** Makes sure the user's own Stellar wallet holds the USDC, swapping XLM if it falls short. */
   holdUsdc(s: TxSigner, amount: string): Promise<void>;
+  /** Why the user's own Stellar wallet cannot cover `amount`, or null when it can. */
+  stellarShortfall?(s: TxSigner, amount: string): Promise<string | null>;
   now(): number;
   sleep(ms: number): Promise<void>;
 }
@@ -122,7 +126,12 @@ async function connect(q: CashOut, deps: FlowDeps, on: Progress) {
   on.stage("connect");
   const bridge = q.chain.kind === "bridge";
   const source = bridge ? await deps.sourceWallet(q.chain.id) : undefined;
-  const signer = bridge ? await deps.deviceSigner() : await deps.stellarWallet();
+  const own = bridge ? undefined : await deps.stellarWallet();
+  const short = source
+    ? await source.shortfall?.(toUnits6(q.amount)).catch(() => null)
+    : await deps.stellarShortfall?.(own!, q.amount).catch(() => null);
+  if (short) throw new Error(short);
+  const signer = own ?? (await deps.deviceSigner());
   if (bridge) {
     on.stage("account");
     await deps.openAccount(signer);

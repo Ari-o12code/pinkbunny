@@ -5,6 +5,8 @@ import { buildSponsoredAccountTx } from "@cashout/core/src/sponsor";
 import { signedBy } from "@cashout/core/src/signatures";
 import { deviceSigner, type KeyStore } from "../src/services/deviceKey";
 import { openAccount, payAnchor, requestMint, RelayerError } from "../src/services/relayer";
+import { stellarShortfall } from "../src/services/stellarPay";
+import { lowUsdc } from "../src/wallets/shortfall";
 import { connectHosts } from "../vite.config";
 
 const memoryStore = (): KeyStore & { pair?: CryptoKeyPair } => {
@@ -134,5 +136,40 @@ describe("content security policy", () => {
     expect(prod).toContain("https://anchor.pinkbunny.test");
     expect(prod).toContain("https://relay.pinkbunny.test");
     expect(connectHosts({})).toContain("http://localhost:8787");
+  });
+});
+
+describe("wallet balance check", () => {
+  const usdc = (balance: string) => ({
+    asset_type: "credit_alphanum4",
+    asset_code: "USDC",
+    asset_issuer: STELLAR.usdcIssuer,
+    balance,
+  });
+  const horizon = (balances: unknown[], xlmCost = "5") =>
+    (async (url: string | URL) =>
+      String(url).includes("/paths/")
+        ? json({ _embedded: { records: [{ source_amount: xlmCost, path: [] }] } })
+        : json({ subentry_count: 1, balances })) as typeof fetch;
+
+  it("passes when the wallet holds the USDC or enough XLM to swap", async () => {
+    expect(await stellarShortfall("G", "1", "https://h", horizon([usdc("2")]))).toBeNull();
+    expect(
+      await stellarShortfall("G", "1", "https://h", horizon([{ asset_type: "native", balance: "20" }])),
+    ).toBeNull();
+  });
+
+  it("explains when USDC and spare XLM both fall short", async () => {
+    const f = horizon([usdc("0.5"), { asset_type: "native", balance: "3" }]);
+    expect(await stellarShortfall("G", "1", "https://h", f)).toMatch(/holds 0.5 USDC and not enough XLM/);
+    const missing = (async () => new Response("", { status: 404 })) as typeof fetch;
+    expect(await stellarShortfall("G", "1", "https://h", missing)).toMatch(/not funded/);
+  });
+
+  it("words a low USDC balance with both amounts", () => {
+    expect(lowUsdc(500_000n, 1_000_000n, "Base Sepolia")).toMatch(
+      /holds 0.5 USDC on Base Sepolia, less than the 1 USDC/,
+    );
+    expect(lowUsdc(1_000_000n, 1_000_000n, "Base Sepolia")).toBeNull();
   });
 });

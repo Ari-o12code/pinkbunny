@@ -68,7 +68,7 @@ export function createApp(d: RelayerDeps) {
   const passphrase = d.passphrase ?? STELLAR.passphrase;
   const meter = d.meter ?? new SponsorMeter();
   const replay = d.replay ?? new ReplayGuard();
-  const minAmount = d.minAmount ?? 1_000_000n;
+  const minAmount = d.minAmount ?? 40_000n;
   const maxAmount = d.maxAmount ?? 5_000_000_000n;
   const builds = new RateLimiter(10, 60_000);
   const lookups = new RateLimiter(60, 60_000);

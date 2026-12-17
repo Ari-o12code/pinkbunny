@@ -1,7 +1,5 @@
 // Form checks. Amounts stay in USDC base units (6 decimals) so no float drift.
 export const USDC_DECIMALS = 6;
-export const MIN_SEND = 1_000_000n; // 1 USDC
-export const MAX_SEND = 5_000_000_000n; // 5,000 USDC
 
 /** "12.5" to 12_500_000n, or null if it is not a plain decimal with up to 6 places. */
 export function parseUsdc(s: string): bigint | null {
@@ -11,6 +9,8 @@ export function parseUsdc(s: string): bigint | null {
 }
 
 export { feeUnits as feeFor } from "@cashout/core/src/testRates";
+import { TEST_RATES } from "@cashout/core/src/testRates";
+import { limitsFor } from "@cashout/core/src/limits";
 
 /** Up to 6 decimals, at least 2, so a 0.125 fee is not shown as 0.13. */
 export const formatUsdc = (units: bigint) =>
@@ -25,11 +25,24 @@ export function formatFee(units: bigint): string {
   return `~${(Number(rounded) / 10 ** USDC_DECIMALS).toFixed(3)} USDC`;
 }
 
-export function amountError(s: string): string | null {
+const units = (usdc: number) => BigInt(Math.round(usdc * 10 ** USDC_DECIMALS));
+
+/** What to start the amount at for a payout currency. */
+export const defaultAmount = (currency?: string) => String(Math.min(1, limitsFor(currency).max));
+
+const ngnMax = () => Math.round(limitsFor("NGN").max * TEST_RATES.NGN).toLocaleString("en-US");
+
+export const ngnLimitNote = `Naira test payouts go up to ${limitsFor("NGN").max} USDC, about ${ngnMax()} NGN.`;
+
+export function amountError(s: string, currency?: string): string | null {
   const u = parseUsdc(s);
-  if (u === null) return "Enter an amount like 25 or 25.50";
-  if (u < MIN_SEND) return "The minimum is 1 USDC";
-  if (u > MAX_SEND) return "The maximum on testnet is 5,000 USDC";
+  if (u === null) return "Enter an amount like 1 or 0.5";
+  const { min, max } = limitsFor(currency);
+  if (currency === "NGN" && u > units(max)) {
+    return `Naira payouts come from a shared test balance, so each one is kept to ${max} USDC (about ${ngnMax()} NGN) at most`;
+  }
+  if (u < units(min)) return `The minimum is ${min} USDC`;
+  if (u > units(max)) return `The maximum on testnet is ${max.toLocaleString("en-US")} USDC`;
   return null;
 }
 

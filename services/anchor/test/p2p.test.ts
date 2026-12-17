@@ -72,10 +72,10 @@ const json = (token: string, body?: unknown) => ({
 
 async function openOrder(s: ReturnType<typeof setup>) {
   const token = await login(s.app);
-  const r = await s.app.request("/p2p/orders", json(token, { amount: "2", account_number: "1000000001" }));
+  const r = await s.app.request("/p2p/orders", json(token, { amount: "0.1", account_number: "1000000001" }));
   expect(r.status).toBe(200);
   const o = (await r.json()) as { id: string; payout_ref: string; lp: string };
-  s.chain.set({ payoutRef: o.payout_ref });
+  s.chain.set({ payoutRef: o.payout_ref, amount: 1_000_000n });
   return { token, ...o };
 }
 

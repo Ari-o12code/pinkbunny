@@ -96,7 +96,7 @@ describe("payout rails", () => {
     });
     expect(calls[1].body).toMatchObject({
       source: "balance",
-      amount: 5000,
+      amount: 14000,
       recipient: "RCP_1",
       reference: "pinkbunny-abc-123",
     });
@@ -183,8 +183,8 @@ describe("Paystack transfer approval", () => {
 });
 
 describe("test payout cap and balance", () => {
-  it("caps naira payouts at 50 NGN and leaves others alone", () => {
-    expect(payoutMinor("25", "NGN")).toBe(5000);
+  it("caps naira payouts at 140 NGN and leaves others alone", () => {
+    expect(payoutMinor("25", "NGN")).toBe(14000);
     expect(payoutMinor("0.005", "NGN")).toBe(amountOutMinor("0.005", "NGN"));
     expect(payoutMinor("25", "GHS")).toBe(amountOutMinor("25", "GHS"));
   });

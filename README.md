@@ -164,7 +164,7 @@ The same script takes payments. The payer picks Solana, Base, Ethereum or a Stel
 
 The anchor sends each payout through a payout rail. A rail lists the banks for a currency, sends the payout and returns the provider's reference, reports a low balance and says whether the currency uses a provider sandbox. To add another provider, write a rail for its API and select it in `railFromEnv`. The withdrawal flow, the P2P route and the widget do not change.
 
-The Paystack rail runs only with a test key (`sk_test_` or `rk_test_`). It sends NGN to the chosen bank with the reference `pinkbunny-<withdrawal id>`. GHS and TRY use the simulated rail. Test payouts are capped at 50 NGN.
+The Paystack rail runs only with a test key (`sk_test_` or `rk_test_`). It sends NGN to the chosen bank with the reference `pinkbunny-<withdrawal id>`. GHS and TRY use the simulated rail. Naira test payouts are limited to 0.1 USDC and capped at 140 NGN.
 
 Payouts use fixed reference rates from December 2026 (CBN official NGN, Bank of Ghana interbank GHS, market TRY), set in `packages/core/src/testRates.ts`. The site's quote, the anchor's `amount_out` and the payout all come from the same function there, after the 0.5 percent fee.
 
@@ -185,7 +185,7 @@ If the LP has not marked the order paid within an hour, anyone can call `refund`
 
 The testnet escrow is `CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4`. The `escrow-deploy` workflow deploys it and extends the contract instance and code for 30 days, so they stay live until about 15 January 2027 unless the workflow extends them again. Each order pays rent for its own storage only, for eight days, which outlasts the longest timeout the contract accepts.
 
-To run the route end to end on testnet, start the `e2e` workflow with `route` set to `p2p`. The `checkout` route pays a merchant from a fresh Stellar wallet and verifies the payment. Naira test payouts are capped at 50 NGN, the smallest transfer the provider sandbox accepts. The default `sep24` route also sends the approval endpoint a changed amount and an unknown reference, and fails if either is approved.
+To run the route end to end on testnet, start the `e2e` workflow with `route` set to `p2p`. The `checkout` route pays a merchant from a fresh Stellar wallet and verifies the payment. Naira test payouts are capped at 140 NGN, which covers the 0.1 USDC naira limit. The default `sep24` route also sends the approval endpoint a changed amount and an unknown reference, and fails if either is approved.
 
 ## Security
 

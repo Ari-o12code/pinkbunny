@@ -153,6 +153,30 @@ describe("cash-out flow", () => {
     expect(calls).toEqual(["start:anchor.test:GFREIGHTER:25:NGN", "wallet-pay:GFREIGHTER:25.0000000"]);
   });
 
+  it("stops before any signing when the wallet holds too little", async () => {
+    const { d, calls } = deps([READY]);
+    const from = d.sourceWallet;
+    d.sourceWallet = async (chain) => ({ ...(await from(chain)), shortfall: async () => "Add USDC" });
+    await expect(runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, progress().on)).rejects.toThrow(
+      "Add USDC",
+    );
+    expect(calls).toEqual(["wallet:solana"]);
+
+    const own = deps([READY]);
+    own.d.stellarShortfall = async (_s, amount) => `short of ${amount}`;
+    await expect(
+      runCashOut({ ...base, chain: { id: "stellar", kind: "native" } }, own.d, progress().on),
+    ).rejects.toThrow("short of 25");
+    expect(own.calls).toEqual([]);
+  });
+
+  it("goes on when the balance cannot be read", async () => {
+    const { d, calls } = deps([READY, { status: "completed" }]);
+    d.stellarShortfall = async () => Promise.reject(new Error("horizon down"));
+    await runCashOut({ ...base, chain: { id: "stellar", kind: "native" }, popup: null }, d, progress().on);
+    expect(calls[0]).toBe("start:anchor.test:GFREIGHTER:25:NGN");
+  });
+
   it("stops when the anchor reports an error", async () => {
     const { d } = deps([READY, { status: "error" }]);
     await expect(runCashOut({ ...base, chain: { id: "stellar", kind: "native" } }, d, progress().on)).rejects.toThrow(

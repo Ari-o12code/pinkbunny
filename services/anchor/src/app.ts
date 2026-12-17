@@ -6,6 +6,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
+import { LIMITS, NGN_LIMITS, SERVER_MIN, limitsFor } from "@cashout/core/src/limits";
 import { RATES_AS_OF, TEST_PAYOUT_CAP, TEST_RATES, amountOutMinor, feeString } from "@cashout/core/src/testRates";
 import {
   approvesTransfers,
@@ -48,7 +49,6 @@ export interface AnchorDeps {
 
 export { FEE_BPS };
 export const CURRENCIES = ["NGN", "GHS", "TRY"];
-const MAX_WITHDRAW = 5000;
 const JWT_TTL = 900;
 const CHALLENGE_TTL = 300;
 const INTERACTIVE_TTL = 900;
@@ -216,7 +216,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   app.get("/sep24/info", (c) =>
     c.json({
       deposit: { USDC: { enabled: false } },
-      withdraw: { USDC: { enabled: true, min_amount: 1, max_amount: MAX_WITHDRAW, fee_percent: FEE_BPS / 100 } },
+      withdraw: { USDC: { enabled: true, min_amount: SERVER_MIN, max_amount: LIMITS.max, fee_percent: FEE_BPS / 100 } },
       fee: { enabled: false },
       features: { account_creation: false, claimable_balances: false },
     }),
@@ -236,7 +236,8 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
     let amountIn: string | undefined;
     if (body.amount !== undefined) {
       const a = usdc(String(body.amount));
-      if (a === null || a < 1 || a > MAX_WITHDRAW) return bad(c, "amount must be between 1 and 5000");
+      if (a === null || a < SERVER_MIN || a > LIMITS.max)
+        return bad(c, `amount must be between ${SERVER_MIN} and ${LIMITS.max}`);
       amountIn = String(body.amount);
     }
     // Optional prefill from the wallet: SEP-24 destination_asset and SEP-9 account fields.
@@ -403,7 +404,10 @@ ${
     const banks = await ngnBanks();
     const a = usdc(values.amount);
     let err = "";
-    if (a === null || a < 1 || a > MAX_WITHDRAW) err = "Enter an amount between 1 and 5000 USDC";
+    const max = limitsFor(values.currency).max;
+    if (a === null || a < SERVER_MIN) err = "Enter an amount in USDC";
+    else if (a > max)
+      err = values.currency === "NGN" ? `Naira test payouts go up to ${max} USDC` : `The maximum is ${max} USDC`;
     else if (!CURRENCIES.includes(values.currency)) err = "Pick a payout currency";
     else err = accountError(values.currency, values.payout_account) ?? "";
     if (!err && values.currency === "NGN" && banks.length && !banks.some((x) => x.code === values.bank_code))
@@ -476,8 +480,8 @@ ${
       fee_bps: ESCROW_FEE_BPS,
       timeout_secs: ESCROW_TIMEOUT_SECS,
       currencies: ["NGN"],
-      min_amount: 1,
-      max_amount: MAX_WITHDRAW,
+      min_amount: SERVER_MIN,
+      max_amount: NGN_LIMITS.max,
     }),
   );
 
@@ -491,7 +495,8 @@ ${
     const b = ((await c.req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
     const amount = String(b.amount ?? "");
     const a = usdc(amount);
-    if (a === null || a < 1 || a > MAX_WITHDRAW) return bad(c, "amount must be between 1 and 5000");
+    if (a === null || a < SERVER_MIN || a > NGN_LIMITS.max)
+      return bad(c, `amount must be between ${SERVER_MIN} and ${NGN_LIMITS.max}`);
     const account = String(b.account_number ?? "");
     if (accountError("NGN", account)) return bad(c, "invalid account details");
     const banks = await ngnBanks();

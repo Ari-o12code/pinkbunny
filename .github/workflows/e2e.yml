@@ -7,8 +7,8 @@ on:
         description: Hosted domain
         default: www.pinkbunny.app
       amount:
-        description: USDC to cash out
-        default: "2"
+        description: USDC to cash out (blank uses 0.1 for naira, 2 otherwise)
+        default: ""
       route:
         description: Payout route
         type: choice

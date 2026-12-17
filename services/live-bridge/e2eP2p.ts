@@ -18,7 +18,7 @@ import {
 } from "@cashout/core";
 
 const SITE = process.env.SITE?.trim() || "www.pinkbunny.app";
-const AMOUNT = process.env.AMOUNT?.trim() || "2";
+const AMOUNT = process.env.AMOUNT?.trim() || "0.1";
 const TEST_BANK = "057";
 const TEST_ACCOUNT = "1000000001";
 const RELAYER = `https://${SITE}/relayer`;

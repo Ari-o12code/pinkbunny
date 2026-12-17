@@ -18,6 +18,7 @@ export interface CheckoutDeps {
   payFromWallet(s: TxSigner, p: Payout): Promise<string>;
   bridgeFees(): Promise<BridgeFees | null>;
   acceptsUsdc(account: string): Promise<boolean>;
+  stellarShortfall?(s: TxSigner, amount: string): Promise<string | null>;
 }
 
 export interface CheckoutOrder {
@@ -51,6 +52,8 @@ export async function runCheckout(
   on.stage("connect");
   if (q.chain.kind === "native") {
     const signer = await deps.stellarWallet();
+    const short = await deps.stellarShortfall?.(signer, q.amount).catch(() => null);
+    if (short) throw new Error(short);
     on.stage("pay");
     const payout: Payout = { destination: q.merchant, amount: q.amount, memo: q.reference, memoType: "text" };
     return { hash: await deps.payFromWallet(signer, payout), received: q.amount };
@@ -58,6 +61,8 @@ export async function runCheckout(
   const source = await deps.sourceWallet(q.chain.id);
   on.stage("send");
   const { gross, plan } = checkoutBurn(await deps.bridgeFees().catch(() => null), q.chain.id, toUnits6(q.amount));
+  const short = await source.shortfall?.(gross).catch(() => null);
+  if (short) throw new Error(short);
   const burnTx = await source.burn(gross, q.merchant, plan);
   on.stage("bridge");
   on.bridged?.(plan.fast);

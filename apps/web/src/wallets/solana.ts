@@ -8,8 +8,11 @@ import { encodeForwarderHookData } from "@cashout/core/src/hookData";
 import { buildDepositForBurnWithHook } from "@cashout/core/src/solanaBurn";
 import { associatedTokenAddress, tokenBalance } from "@cashout/core/src/solanaToken";
 import { WalletError } from "./freighter";
+import { lowGas, lowUsdc } from "./shortfall";
 
 const CHAIN = "solana:devnet";
+// Fee plus rent for the burn's event account, with room to spare.
+const BURN_LAMPORTS = 5_000_000;
 
 interface StandardAccount {
   address: string;
@@ -61,6 +64,8 @@ export interface SolanaWallet {
   name: string;
   address: string;
   burn(amount: bigint, stellarRecipient: string, plan?: BridgePlan): Promise<string>;
+  /** Why the wallet cannot send `amount`, or null when it can. */
+  shortfall(amount: bigint): Promise<string | null>;
 }
 
 export async function connectSolana(
@@ -75,13 +80,17 @@ export async function connectSolana(
   if (!account) throw new WalletError(`${wallet.name} did not share an account`);
   const owner = new PublicKey(account.address);
   const sign = wallet.features["solana:signTransaction"]!;
+  const usdcHeld = async () => tokenBalance(conn, await associatedTokenAddress(new PublicKey(SOLANA.usdcMint), owner));
 
   return {
     name: wallet.name,
     address: account.address,
+    async shortfall(amount) {
+      const [usdc, sol] = await Promise.all([usdcHeld(), conn.getBalance(owner)]);
+      return lowUsdc(usdc, amount, "Solana devnet") ?? (sol < BURN_LAMPORTS ? lowGas("SOL", "Solana devnet") : null);
+    },
     async burn(amount, recipient, plan = STANDARD_PLAN) {
-      const usdc = await tokenBalance(conn, await associatedTokenAddress(new PublicKey(SOLANA.usdcMint), owner));
-      if (usdc < amount) throw new WalletError("Not enough devnet USDC in this wallet");
+      if ((await usdcHeld()) < amount) throw new WalletError("Not enough devnet USDC in this wallet");
       const eventData = await Keypair.generate();
       const forwarder = contractToBytes32(STELLAR.cctpForwarder);
       const ix = await buildDepositForBurnWithHook(owner, eventData.publicKey, {

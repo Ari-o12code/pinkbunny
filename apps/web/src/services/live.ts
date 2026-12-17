@@ -36,6 +36,7 @@ export async function liveDeps(): Promise<FlowDeps> {
     startP2p: anchor.startP2p,
     escrow: (s, policy, req) => p2p.escrowCall(s, RELAYER_URL, policy, req),
     holdUsdc: (s, amount) => pay.holdUsdc(s, amount),
+    stellarShortfall: (s, amount) => pay.stellarShortfall(s.publicKey(), amount),
     now: Date.now,
     sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
   };
@@ -50,5 +51,6 @@ export async function liveCheckoutDeps(): Promise<CheckoutDeps> {
     requestMint: (q) => relayer.requestMint(q),
     bridgeFees: deps.bridgeFees,
     acceptsUsdc: (a) => pay.acceptsUsdc(a),
+    stellarShortfall: deps.stellarShortfall,
   };
 }

@@ -5,14 +5,22 @@ import { EVM, type EvmChain } from "@cashout/core/src/constants";
 import { buildEvmBurn, guardEvmBurn } from "@cashout/core/src/evmBurn";
 import { STANDARD_PLAN, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { WalletError } from "./freighter";
+import { lowGas, lowUsdc } from "./shortfall";
 
 const CHAINS = { baseSepolia, ethereumSepolia: sepolia } as const;
-const ERC20 = parseAbi(["function allowance(address owner, address spender) view returns (uint256)"]);
+const ERC20 = parseAbi([
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function balanceOf(address owner) view returns (uint256)",
+]);
+// Approval plus burn, with room to spare.
+const BURN_GAS = 300_000n;
 
 export interface EvmWallet {
   address: Hex;
   /** Approves if needed, then burns. Returns the burn transaction hash for Circle and the relayer. */
   burn(amount: bigint, stellarRecipient: string, plan?: BridgePlan): Promise<Hex>;
+  /** Why the wallet cannot send `amount`, or null when it can. */
+  shortfall(amount: bigint): Promise<string | null>;
 }
 
 export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider): Promise<EvmWallet> {
@@ -38,6 +46,14 @@ export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider)
   const c = EVM[chainKey];
   return {
     address,
+    async shortfall(amount) {
+      const [usdc, eth, gasPrice] = await Promise.all([
+        reader.readContract({ address: c.usdc, abi: ERC20, functionName: "balanceOf", args: [address] }),
+        reader.getBalance({ address }),
+        reader.getGasPrice(),
+      ]);
+      return lowUsdc(usdc, amount, chain.name) ?? (eth < gasPrice * BURN_GAS ? lowGas("ETH", chain.name) : null);
+    },
     async burn(amount, recipient, plan = STANDARD_PLAN) {
       const [approve, deposit] = buildEvmBurn({ chain: chainKey, amount, recipient, plan });
       guardEvmBurn(chainKey, deposit, recipient, amount);

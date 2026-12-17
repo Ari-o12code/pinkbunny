@@ -21,3 +21,4 @@ export * from "./escrow.js";
 export * from "./p2pClient.js";
 export * from "./verifyPayment.js";
 export * from "./bridgeFee.js";
+export * from "./limits.js";

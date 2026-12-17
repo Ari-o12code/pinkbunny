@@ -13,8 +13,8 @@ import {
 } from "@cashout/core";
 
 const SITE = process.env.SITE?.trim() || "www.pinkbunny.app";
-const AMOUNT = process.env.AMOUNT?.trim() || "2";
 const CURRENCY = process.env.CURRENCY?.trim() || "NGN";
+const AMOUNT = process.env.AMOUNT?.trim() || (CURRENCY === "NGN" ? "0.1" : "2");
 // Paystack's documented test recipient for NGN: Zenith Bank. The others are format-valid test values.
 const TEST_BANK = "057";
 const TEST_ACCOUNTS: Record<string, string> = {
@@ -134,12 +134,12 @@ async function main() {
   if (t.status !== "completed") throw new Error("payout did not complete");
   if (CURRENCY !== "NGN") return;
 
-  // A payout is at most 50 NGN on testnet, so 5001 kobo never matches.
+  // A payout is at most 140 NGN on testnet, so 14001 kobo never matches.
   const approve = (reference: string) =>
     fetch(`https://${SITE}/anchor/paystack/approve`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ reference, amount: 5001 }),
+      body: JSON.stringify({ reference, amount: 14001 }),
     }).then((r) => r.status);
   const changed = await approve(`pinkbunny-${id}`.toLowerCase());
   const unknown = await approve(`pinkbunny-${crypto.randomUUID()}`);

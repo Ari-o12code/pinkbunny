@@ -206,19 +206,23 @@ describe("SEP-24 withdraw", () => {
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
 
-    const ok = await post({ amount: "25", currency: "NGN", payout_account: "0123 456 789" });
+    const over = await post({ amount: "25", currency: "NGN", payout_account: "0123 456 789" });
+    expect(over.status).toBe(400);
+    expect(await over.text()).toContain("Naira test payouts go up to 0.1 USDC");
+
+    const ok = await post({ amount: "25", currency: "GHS", payout_account: "024 123 4567" });
     expect(ok.status).toBe(200);
     const done = await ok.text();
     expect(done).toContain("Our fee 0.125 USDC (0.5%)");
-    expect(done).toContain("You receive <strong>50.00 NGN</strong>");
-    expect((await post({ amount: "25", currency: "NGN", payout_account: "0123456789" })).status).toBe(403);
+    expect(done).toContain("You receive <strong>294.52 GHS</strong>");
+    expect((await post({ amount: "25", currency: "GHS", payout_account: "0241234567" })).status).toBe(403);
 
     const view = await app.request(`/sep24/transaction?id=${id}`, { headers: auth(token) });
     const { transaction } = (await view.json()) as { transaction: Record<string, string> };
     expect(transaction.status).toBe("pending_user_transfer_start");
     expect(transaction.withdraw_anchor_account).toBe(dist);
     expect(transaction.amount_fee).toBe("0.1250000");
-    expect(JSON.stringify(transaction)).not.toContain("0123456789");
+    expect(JSON.stringify(transaction)).not.toContain("0241234567");
 
     const stranger = await login(app, Keypair.random());
     expect((await app.request(`/sep24/transaction?id=${id}`, { headers: auth(stranger) })).status).toBe(404);
@@ -286,7 +290,7 @@ describe("bank payout rail", () => {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams(body).toString(),
       });
-    const base = { amount: "25", currency: "NGN", payout_account: "0123456789" };
+    const base = { amount: "0.1", currency: "NGN", payout_account: "0123456789" };
     expect((await post({ ...base, bank_code: "999" })).status).toBe(400);
     expect((await post({ ...base, bank_code: "044" })).status).toBe(200);
 
@@ -295,7 +299,7 @@ describe("bank payout rail", () => {
 
     const w = (await store.get(id))!;
     const pay = { txHash: "ef", from: user.publicKey(), to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
-    expect(await processPayment(store, dist, { ...pay, amount: "25", memo: w.memo, memoType: "text" }, rail)).toBe(
+    expect(await processPayment(store, dist, { ...pay, amount: "0.1", memo: w.memo, memoType: "text" }, rail)).toBe(
       "completed",
     );
     expect(paid).toEqual(["044:0123456789"]);
@@ -397,7 +401,12 @@ describe("low naira balance", () => {
     const { url } = (await (await start(app, token)).json()) as { url: string };
     const path = url.replace(BASE, "");
     expect(await (await app.request(path)).text()).toContain("test balance is low");
-    const body = new URLSearchParams({ amount: "2", currency: "NGN", payout_account: "1000000001", bank_code: "044" });
+    const body = new URLSearchParams({
+      amount: "0.1",
+      currency: "NGN",
+      payout_account: "1000000001",
+      bank_code: "044",
+    });
     const res = await app.request(path, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
