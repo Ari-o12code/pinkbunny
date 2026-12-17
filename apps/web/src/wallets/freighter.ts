@@ -8,15 +8,21 @@ export class WalletError extends Error {}
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+const onTestnet = async () => {
+  const net = await getNetworkDetails();
+  if (net.networkPassphrase !== STELLAR.passphrase)
+    throw new WalletError("Freighter is on another network. Switch it to Testnet, then try again");
+};
+
 export async function connectFreighter(): Promise<TxSigner> {
   const access = await requestAccess();
   if (access.error || !access.address) throw new WalletError("Freighter did not share an account");
-  const net = await getNetworkDetails();
-  if (net.networkPassphrase !== STELLAR.passphrase) throw new WalletError("Switch Freighter to Testnet");
+  await onTestnet();
   const address = access.address;
   return {
     publicKey: () => address,
     async signTx(tx: Transaction) {
+      await onTestnet();
       const r = await signTransaction(tx.toXDR(), { networkPassphrase: STELLAR.passphrase, address });
       if (r.error || !r.signedTxXdr) throw new WalletError("Freighter did not sign");
       const signed = TransactionBuilder.fromXDR(r.signedTxXdr, STELLAR.passphrase) as Transaction;

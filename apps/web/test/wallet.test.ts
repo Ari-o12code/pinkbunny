@@ -84,6 +84,19 @@ describe("Freighter", () => {
     await expect(connectFreighter()).rejects.toThrow("Testnet");
   });
 
+  it("signs nothing after the wallet moves to mainnet", async () => {
+    freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });
+    freighter.getNetworkDetails.mockResolvedValueOnce({ networkPassphrase: STELLAR.passphrase });
+    freighter.getNetworkDetails.mockResolvedValue({
+      networkPassphrase: "Public Global Stellar Network ; September 2015",
+    });
+    const signer = await connectFreighter();
+    const { f, posted } = horizon();
+    await expect(payFromWallet(signer, payout, null, STELLAR.horizon, f)).rejects.toThrow("Switch it to Testnet");
+    expect(freighter.signTransaction).not.toHaveBeenCalled();
+    expect(posted).toHaveLength(0);
+  });
+
   it("keeps Freighter's signature and refuses a changed transaction", async () => {
     freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });
     freighter.getNetworkDetails.mockResolvedValue({ networkPassphrase: STELLAR.passphrase });

@@ -23,14 +23,18 @@ export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider)
   const reader = createPublicClient({ chain, transport: custom(eth) });
   const [address] = await wallet.requestAddresses();
   if (!address) throw new WalletError("The wallet did not share an account");
-  if ((await wallet.getChainId()) !== chain.id) {
+  // Runs before every transaction, since the user can change network after connecting.
+  const onTestnet = async () => {
+    if ((await wallet.getChainId()) === chain.id) return;
     try {
       await wallet.switchChain({ id: chain.id });
     } catch {
-      await wallet.addChain({ chain });
+      await wallet.addChain({ chain }).catch(() => undefined);
     }
-  }
-  if ((await wallet.getChainId()) !== chain.id) throw new WalletError(`Switch your wallet to ${chain.name}`);
+    if ((await wallet.getChainId()) !== chain.id)
+      throw new WalletError(`Your wallet is on another network. Switch it to ${chain.name}, then try again`);
+  };
+  await onTestnet();
   const c = EVM[chainKey];
   return {
     address,
@@ -44,10 +48,12 @@ export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider)
         args: [address, c.messengerV2],
       });
       if (allowed < amount) {
+        await onTestnet();
         const h = await wallet.sendTransaction({ account: address, chain, ...approve });
         const r = await reader.waitForTransactionReceipt({ hash: h });
         if (r.status !== "success") throw new WalletError("USDC approval failed");
       }
+      await onTestnet();
       const hash = await wallet.sendTransaction({ account: address, chain, ...deposit });
       const r = await reader.waitForTransactionReceipt({ hash });
       if (r.status !== "success") throw new WalletError("The burn failed");

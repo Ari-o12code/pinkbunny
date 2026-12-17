@@ -9,7 +9,7 @@ import { connectEvm } from "../src/wallets/evm";
 
 const USER = "0x00000000000000000000000000000000000000aa";
 
-function fakeWallet(allowance: bigint, startChain = 1) {
+function fakeWallet(allowance: bigint, startChain = 1, refuseSwitch = false) {
   let chainId = startChain;
   const sent: { to: Hex; data: Hex }[] = [];
   const provider = {
@@ -21,8 +21,11 @@ function fakeWallet(allowance: bigint, startChain = 1) {
         case "eth_chainId":
           return `0x${chainId.toString(16)}`;
         case "wallet_switchEthereumChain":
+          if (refuseSwitch) throw Object.assign(new Error("User rejected"), { code: 4001 });
           chainId = parseInt((params![0] as { chainId: string }).chainId, 16);
           return null;
+        case "wallet_addEthereumChain":
+          throw Object.assign(new Error("User rejected"), { code: 4001 });
         case "eth_call":
           return `0x${allowance.toString(16).padStart(64, "0")}`;
         case "eth_sendTransaction": {
@@ -56,7 +59,8 @@ function fakeWallet(allowance: bigint, startChain = 1) {
       }
     },
   } as unknown as EIP1193Provider;
-  return { provider, sent, chain: () => chainId };
+  const moveTo = (id: number, refuse: boolean) => ((chainId = id), (refuseSwitch = refuse));
+  return { provider, sent, chain: () => chainId, moveTo };
 }
 
 describe("EVM wallet", () => {
@@ -80,6 +84,29 @@ describe("EVM wallet", () => {
   it("skips the approval when the allowance already covers the amount", async () => {
     const w = fakeWallet(5_000_000n, 11155111);
     await (await connectEvm("ethereumSepolia", w.provider)).burn(2_000_000n, recipient);
+    expect(w.sent).toHaveLength(1);
+  });
+
+  it("refuses a wallet that stays on mainnet", async () => {
+    const w = fakeWallet(0n, 1, true);
+    await expect(connectEvm("baseSepolia", w.provider)).rejects.toThrow("Switch it to Base Sepolia");
+    expect(w.sent).toHaveLength(0);
+  });
+
+  it("sends nothing if the wallet moves to mainnet after connecting", async () => {
+    const w = fakeWallet(5_000_000n);
+    const wallet = await connectEvm("ethereumSepolia", w.provider);
+    w.moveTo(1, true);
+    await expect(wallet.burn(2_000_000n, recipient)).rejects.toThrow("Switch it to Sepolia");
+    expect(w.sent).toHaveLength(0);
+  });
+
+  it("switches back to testnet before sending when the wallet allows it", async () => {
+    const w = fakeWallet(5_000_000n);
+    const wallet = await connectEvm("ethereumSepolia", w.provider);
+    w.moveTo(1, false);
+    await wallet.burn(2_000_000n, recipient);
+    expect(w.chain()).toBe(11155111);
     expect(w.sent).toHaveLength(1);
   });
 });
