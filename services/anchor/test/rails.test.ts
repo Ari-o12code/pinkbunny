@@ -47,7 +47,9 @@ function fakePaystack(responses: Record<string, unknown>) {
 
 describe("payout rails", () => {
   it("computes the payout after the fee in minor units", () => {
-    expect(amountOutMinor("25", "NGN")).toBe(Math.round((25 - 0.125) * 1530 * 100));
+    expect(amountOutMinor("25", "NGN")).toBe(Math.round((25 - 0.125) * 1398.68 * 100));
+    expect(amountOutMinor("2", "GHS")).toBe(Math.round(1.99 * 11.84 * 100));
+    expect(amountOutMinor("2.0000000", "TRY")).toBe(amountOutMinor("2", "TRY"));
   });
 
   it("refuses anything but a test key", () => {

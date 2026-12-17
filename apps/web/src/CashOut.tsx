@@ -3,9 +3,19 @@ import { units6ToString } from "@cashout/core/src/amount";
 import type { Bank } from "@cashout/core/src/p2pClient";
 import { runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
 import { APP_NAME } from "./brand";
-import { FEE_BPS, ROUTES } from "./routes";
+import { FEE_BPS, ROUTES, type Route } from "./routes";
+import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
 import { CHAINS, type SourceChain } from "./chains";
-import { accountError, accountHint, amountError, feeFor, formatUsdc, normalizeAccount, parseUsdc } from "./validate";
+import {
+  accountError,
+  accountExample,
+  accountHint,
+  amountError,
+  feeFor,
+  formatUsdc,
+  normalizeAccount,
+  parseUsdc,
+} from "./validate";
 
 type Step = "form" | "review" | "track";
 const stageLabel = (id: StageId, c: SourceChain, p2p: boolean) =>
@@ -67,10 +77,10 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
 
   const q = useMemo(() => {
     const units = parseUsdc(amount) ?? 0n;
-    const fee = feeFor(units, FEE_BPS);
-    const full = (Number(units - fee) / 1e6) * route.testRate;
+    const fee = route.externalFee ? 0n : feeFor(units, FEE_BPS);
+    const full = route.externalFee ? Number(units) / 1e6 : amountOutMinor(units6ToString(units), route.currency) / 100;
     const capped = route.testCap !== undefined && full > route.testCap;
-    return { units, fee, capped, receive: capped ? route.testCap! : full };
+    return { units, fee, full, capped, receive: capped ? route.testCap! : full };
   }, [amount, route]);
   const amountErr = amountError(amount);
   const accountErr = accountError(route.currency, account);
@@ -230,10 +240,14 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
                 spellCheck={false}
                 aria-invalid={!!account && !!accountErr}
                 onChange={(e) => setAccount(e.target.value)}
-                placeholder={`Test details: ${accountHint(route.currency)}`}
+                placeholder={accountExample(route.currency)}
               />
             </div>
-            {account && accountErr && <small className="err">{accountErr}</small>}
+            {account && accountErr ? (
+              <small className="err">{accountErr}</small>
+            ) : (
+              <small>Test details: {accountHint(route.currency)}</small>
+            )}
           </label>
           {route.p2p && banks.length > 0 && (
             <label>
@@ -250,7 +264,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               </div>
             </label>
           )}
-          <Quote fee={formatUsdc(q.fee)} receive={q.receive} currency={route.currency} capped={q.capped} />
+          <Quote q={q} route={route} />
           <button disabled={!valid}>Continue</button>
         </form>
       )}
@@ -264,13 +278,13 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               {formatUsdc(q.units)} USDC on {chain.label}
             </dd>
             <dt>Fee</dt>
-            <dd>{formatUsdc(q.fee)} USDC</dd>
+            <dd>{route.externalFee ? "Set by the Stellar test anchor" : `${formatUsdc(q.fee)} USDC`}</dd>
             <dt>To</dt>
             <dd>
               {route.label}, {route.p2p && bankCode ? `${banks.find((b) => b.code === bankCode)?.name}, ` : ""}
               {normalizeAccount(account)}
             </dd>
-            <dt>They receive about</dt>
+            <dt>You receive</dt>
             <dd>
               {fmt(q.receive)} {route.currency}
             </dd>
@@ -332,26 +346,24 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   );
 }
 
-function Quote({
-  fee,
-  receive,
-  currency,
-  capped,
-}: {
-  fee: string;
-  receive: number;
-  currency: string;
-  capped: boolean;
-}) {
+type Q = { fee: bigint; full: number; receive: number; capped: boolean };
+
+function Quote({ q, route }: { q: Q; route: Route }) {
+  const cur = route.currency;
+  const note = route.externalFee
+    ? "Before the Stellar test anchor's own fee."
+    : q.capped
+      ? `Test payouts send at most ${fmt(route.testCap!)} ${cur}. At the reference rate this would be ${fmt(q.full)} ${cur}.`
+      : `Reference rate 1 USDC = ${fmt(route.testRate)} ${cur} (${RATES_AS_OF}), fixed for testnet.`;
   return (
     <div className="quote">
       <span>Fee</span>
-      <span>{fee} USDC</span>
-      <span>They receive about</span>
+      <span>{route.externalFee ? "Set by the anchor" : `${formatUsdc(q.fee)} USDC (0.5%)`}</span>
+      <span>You receive</span>
       <b>
-        {fmt(receive)} {currency}
+        {fmt(q.receive)} {cur}
       </b>
-      <small>{capped ? "Test payouts are capped." : "Placeholder rate for testnet."}</small>
+      <small>{note}</small>
     </div>
   );
 }

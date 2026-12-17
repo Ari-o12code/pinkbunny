@@ -152,6 +152,8 @@ The anchor sends each payout through a payout rail. A rail lists the banks for a
 
 The Paystack rail runs only with a test key (`sk_test_` or `rk_test_`). It sends NGN to the chosen bank with the reference `pinkbunny-<withdrawal id>`. GHS and TRY use the simulated rail. Test payouts are capped at 50 NGN.
 
+Payouts use fixed reference rates from December 2026 (CBN official NGN, Bank of Ghana interbank GHS, market TRY), set in `packages/core/src/testRates.ts`. The site's quote, the anchor's `amount_out` and the payout all come from the same function there, after the 0.5 percent fee.
+
 US dollar payouts go to testanchor.stellar.org, the Stellar Development Foundation's reference anchor. Its SEP-24 withdrawal opens the anchor's own form in the browser. The `usd-anchor` run tries the same withdrawal without a browser: SEP-10 sign-in and SEP-12 KYC pass, but on Dec 17, 2026 the anchor left the SEP-6 withdrawal at `incomplete` and gave no payment address. The form stops taking NGN cash-outs when the test balance is low.
 
 Paystack transfer approvals are on for the test integration. Paystack posts each transfer to `/anchor/paystack/approve` before it sends the money. The anchor approves a transfer only if it is a naira payout that the anchor is sending, or sent less than 10 minutes ago, with the same reference and amount. All other transfers are rejected, so a transfer made with a leaked key does not go through. The endpoint logs approvals and the field names of rejected requests, never their values.

@@ -1,7 +1,7 @@
 import { TEST_PAYOUT_CAP, TEST_RATES } from "@cashout/core/src/testRates";
 import { ANCHOR_DOMAIN } from "./services/config";
 
-// Rates are demo placeholders, not market rates. anchor is the SEP-24 home domain, if the route uses one.
+// Rates are fixed reference rates, not live quotes. anchor is the SEP-24 home domain, if the route uses one.
 export type Route = {
   id: string;
   label: string;
@@ -14,6 +14,8 @@ export type Route = {
   testCap?: number;
   /** Paid by a liquidity provider against an on-chain escrow, not through SEP-24. */
   p2p?: boolean;
+  /** The anchor is someone else's and sets its own fee. */
+  externalFee?: boolean;
 };
 
 const OWN = "PinkBunny test anchor (SEP-24)";
@@ -48,6 +50,7 @@ export const ROUTES: Route[] = [
     rail: "Bank",
     via: "Stellar test anchor (SEP-24)",
     anchor: "testanchor.stellar.org",
+    externalFee: true,
   }),
   route({
     id: "ngn-p2p",
@@ -59,4 +62,4 @@ export const ROUTES: Route[] = [
     p2p: true,
   }),
 ];
-export const FEE_BPS = 50; // 0.5%, matches the escrow contract's test setting
+export { FEE_BPS } from "@cashout/core/src/testRates";

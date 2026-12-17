@@ -1,6 +1,7 @@
 // Payout rails. Paystack test mode sends NGN to a Nigerian bank; every other payout is simulated.
 import { randomBytes } from "node:crypto";
-import { TEST_PAYOUT_CAP, TEST_RATES } from "@cashout/core/src/testRates";
+import { TEST_PAYOUT_CAP, payoutMinor } from "@cashout/core/src/testRates";
+export { FEE_BPS, amountOutMinor, payoutMinor } from "@cashout/core/src/testRates";
 import type { Store, Withdrawal } from "./store.js";
 
 export interface Bank {
@@ -19,24 +20,8 @@ export interface Rail {
   low?(currency: string): Promise<boolean>;
 }
 
-export const FEE_BPS = 50;
-
 /** Paystack documents this Zenith Bank account for test transfer recipients. */
 export const PAYSTACK_TEST_ACCOUNT = { bankCode: "057", account: "1000000001" };
-
-/** Payout in minor units (kobo, pesewas, kuruş) after the fee, at the placeholder test rate. */
-export function amountOutMinor(amountIn: string, currency: string): number {
-  const a = Number(amountIn);
-  const fee = Math.ceil(a * FEE_BPS) / 10_000;
-  return Math.round((a - fee) * TEST_RATES[currency] * 100);
-}
-
-/** What the payout sends in minor units, after the test cap. */
-export function payoutMinor(amountIn: string, currency: string): number {
-  const cap = TEST_PAYOUT_CAP[currency];
-  const out = amountOutMinor(amountIn, currency);
-  return cap === undefined ? out : Math.min(out, cap * 100);
-}
 
 export const simulatedRail: Rail = {
   banks: async () => [],

@@ -10,10 +10,11 @@ export function parseUsdc(s: string): bigint | null {
   return BigInt(m[1]) * 10n ** BigInt(USDC_DECIMALS) + BigInt((m[2] ?? "").padEnd(USDC_DECIMALS, "0"));
 }
 
-/** Fee rounded up, as the escrow contract does. */
-export const feeFor = (units: bigint, bps: number) => (units * BigInt(bps) + 9_999n) / 10_000n;
+export { feeUnits as feeFor } from "@cashout/core/src/testRates";
 
-export const formatUsdc = (units: bigint) => (Number(units) / 10 ** USDC_DECIMALS).toFixed(2);
+/** Up to 6 decimals, at least 2, so a 0.125 fee is not shown as 0.13. */
+export const formatUsdc = (units: bigint) =>
+  (Number(units) / 10 ** USDC_DECIMALS).toFixed(USDC_DECIMALS).replace(/(\.\d\d\d*?)0+$/, "$1");
 
 export function amountError(s: string): string | null {
   const u = parseUsdc(s);
@@ -23,4 +24,4 @@ export function amountError(s: string): string | null {
   return null;
 }
 
-export { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
+export { accountError, accountExample, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";

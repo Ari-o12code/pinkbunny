@@ -32,7 +32,7 @@ export default function CheckoutPage() {
       <section className="card" aria-live="polite">
         <Checkout order={order} onEvent={post} />
       </section>
-      <p className="fine">Network fees are covered. You confirm once in your wallet.</p>
+      <p className="fine">Network fees are covered. You approve the payment in your wallet.</p>
     </div>
   );
 }

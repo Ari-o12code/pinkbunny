@@ -6,7 +6,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
-import { TEST_PAYOUT_CAP, TEST_RATES } from "@cashout/core/src/testRates";
+import { TEST_PAYOUT_CAP, TEST_RATES, feeString } from "@cashout/core/src/testRates";
 import {
   approvesTransfers,
   FEE_BPS,
@@ -242,15 +242,13 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   });
 
   const view = (w: Withdrawal) => {
-    const a = w.amountIn ? Number(w.amountIn) : undefined;
-    const fee = a !== undefined ? Math.ceil(a * FEE_BPS) / 10_000 : undefined;
     return {
       id: w.id,
       kind: "withdrawal",
       status: w.status,
       amount_in: w.amountIn,
       amount_in_asset: `stellar:USDC:${STELLAR.usdcIssuer}`,
-      amount_fee: fee?.toFixed(7),
+      amount_fee: w.amountIn ? feeString(w.amountIn) : undefined,
       amount_out:
         w.amountIn && w.currency && TEST_RATES[w.currency]
           ? (payoutMinor(w.amountIn, w.currency) / 100).toFixed(2)
