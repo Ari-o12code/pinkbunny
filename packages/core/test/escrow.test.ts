@@ -57,7 +57,7 @@ describe("escrow call policy", () => {
 
   it("refuses the sponsor as source and amounts out of range", () => {
     refused(() => checkEscrowCall(build(open({ user: sponsor }), sponsor), q), "call must come from the user");
-    refused(() => checkEscrowCall(build(open({ amount: 9_999_999n })), q), "amount out of range");
+    refused(() => checkEscrowCall(build(open({ amount: 399_999n })), q), "amount out of range");
     refused(() => checkEscrowCall(build(open({ amount: 50_000_000_001n })), q), "amount out of range");
   });
 

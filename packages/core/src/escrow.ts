@@ -6,7 +6,8 @@ export type EscrowFn = "open" | "release" | "refund";
 export const ESCROW_FNS: readonly EscrowFn[] = ["open", "release", "refund"];
 export const ESCROW_FEE_BPS = 50;
 export const ESCROW_TIMEOUT_SECS = 3600;
-const MAX_OPEN_UNITS = 5000n * 10_000_000n; // 5000 USDC, 7 decimals
+const MIN_OPEN_UNITS = 400_000n; // 0.04 USDC, 7 decimals
+const MAX_OPEN_UNITS = 5000n * 10_000_000n;
 
 /** USDC amount as Stellar base units (7 decimals), or null if it is not a plain amount up to 9999. */
 export function usdcUnits7(s: string): bigint | null {
@@ -91,7 +92,7 @@ export function checkEscrowCall(
     const [u, lp, amount, ref] = args;
     if (u !== user) fail("order must be for the signer");
     if (typeof lp !== "string" || !q.lps.has(lp)) fail("unknown liquidity provider");
-    if (typeof amount !== "bigint" || amount < 10_000_000n || amount > MAX_OPEN_UNITS) fail("amount out of range");
+    if (typeof amount !== "bigint" || amount < MIN_OPEN_UNITS || amount > MAX_OPEN_UNITS) fail("amount out of range");
     if (!(ref instanceof Uint8Array) || ref.length !== 32) fail("bad payout reference");
     return { user, fn, open: { user, lp: lp as string, amount: amount as bigint, payoutRef: ref as Uint8Array } };
   }

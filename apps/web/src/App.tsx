@@ -4,7 +4,7 @@ import { CashOut } from "./CashOut";
 import { Illustration } from "./Illustration";
 
 const STEPS = [
-  "Send USDC on Solana, Base, Ethereum or Stellar, or XLM on Stellar.",
+  "Send USDC on Solana, Base, Ethereum and Stellar. Or XLM on Stellar.",
   "It settles on Stellar in under a minute. We cover the fees on Stellar.",
   "Cash lands in your bank or mobile money account.",
 ];
