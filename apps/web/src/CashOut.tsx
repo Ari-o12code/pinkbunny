@@ -16,6 +16,7 @@ import {
   accountHint,
   amountError,
   feeFor,
+  formatFee,
   formatUsdc,
   normalizeAccount,
   parseUsdc,
@@ -425,10 +426,10 @@ const feeParts = (q: Q, route: Route): { amount: string; detail?: string } => {
   const circle = q.plan.fast ? `Circle's ${q.fastPct}% fast-transfer fee` : "";
   if (route.externalFee)
     return circle
-      ? { amount: `${formatUsdc(q.fee)} USDC`, detail: `${circle}. The Stellar test anchor adds its own fee.` }
+      ? { amount: formatFee(q.fee), detail: `${circle}. The Stellar test anchor adds its own fee.` }
       : { amount: "Set by the Stellar test anchor" };
   return {
-    amount: `${formatUsdc(q.fee)} USDC`,
+    amount: formatFee(q.fee),
     detail: `PinkBunny's 0.5%${circle ? ` plus ${circle}` : ""}. We cover network fees.`,
   };
 };

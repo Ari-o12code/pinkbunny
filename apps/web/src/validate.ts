@@ -16,6 +16,15 @@ export { feeUnits as feeFor } from "@cashout/core/src/testRates";
 export const formatUsdc = (units: bigint) =>
   (Number(units) / 10 ** USDC_DECIMALS).toFixed(USDC_DECIMALS).replace(/(\.\d\d\d*?)0+$/, "$1");
 
+/** A fee for display: three decimals, with ~ when rounded, or "<0.001" when it rounds to zero. */
+export function formatFee(units: bigint): string {
+  const step = 1000n;
+  const rounded = ((units + step / 2n) / step) * step;
+  if (rounded === units) return `${formatUsdc(units)} USDC`;
+  if (rounded === 0n) return "<0.001 USDC";
+  return `~${(Number(rounded) / 10 ** USDC_DECIMALS).toFixed(3)} USDC`;
+}
+
 export function amountError(s: string): string | null {
   const u = parseUsdc(s);
   if (u === null) return "Enter an amount like 25 or 25.50";

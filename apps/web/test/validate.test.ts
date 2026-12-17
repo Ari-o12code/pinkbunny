@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountError, amountError, feeFor, normalizeAccount, parseUsdc } from "../src/validate";
+import { accountError, amountError, feeFor, formatFee, normalizeAccount, parseUsdc } from "../src/validate";
 
 describe("amounts", () => {
   it("parses plain decimals into base units", () => {
@@ -39,4 +39,19 @@ describe("payout accounts", () => {
     ["XXX", "123456"],
   ])("refuses %s %j", (c, s) => expect(accountError(c, s)).not.toBeNull());
   it("normalizes spaces, dashes and case", () => expect(normalizeAccount(" tr-12 34 ")).toBe("TR1234"));
+});
+
+describe("formatFee", () => {
+  it("rounds to three decimals and marks it", () => {
+    expect(formatFee(127_488n)).toBe("~0.127 USDC");
+    expect(formatFee(129_500n)).toBe("~0.130 USDC");
+  });
+  it("shows an exact fee as it is", () => {
+    expect(formatFee(125_000n)).toBe("0.125 USDC");
+    expect(formatFee(0n)).toBe("0.00 USDC");
+  });
+  it("never shows a fee below a thousandth as zero", () => {
+    expect(formatFee(201n)).toBe("<0.001 USDC");
+    expect(formatFee(600n)).toBe("~0.001 USDC");
+  });
 });

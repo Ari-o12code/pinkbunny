@@ -6,7 +6,7 @@ import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from ".
 import { FeeInfo } from "./FeeInfo";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
-import { formatUsdc, parseUsdc } from "./validate";
+import { formatFee, parseUsdc } from "./validate";
 
 export interface Order {
   merchant: string;
@@ -108,7 +108,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
               <dt>Transfer fee</dt>
               <dd>
                 <FeeInfo
-                  amount={`${formatUsdc(transferFee)} USDC`}
+                  amount={formatFee(transferFee)}
                   detail="Circle's fee for a fast transfer. We cover network fees."
                 />
               </dd>
