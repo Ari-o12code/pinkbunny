@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { units6ToString } from "@cashout/core/src/amount";
 import type { Bank } from "@cashout/core/src/p2pClient";
-import { SOURCE_DOMAIN, runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
+import { SOURCE_DOMAIN, bridgeTime, runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
 import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { APP_NAME } from "./brand";
+import { SpeedResult } from "./SpeedBunny";
+import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
 import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
 import { CHAINS, type SourceChain } from "./chains";
@@ -41,6 +43,9 @@ interface Run {
   done: boolean;
   p2p: boolean;
   confirming: boolean;
+  times: StageTimes;
+  endAt?: number;
+  fast: boolean;
 }
 type P2pOptions = { open: boolean; banks: Bank[] } | "failed";
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -97,7 +102,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       full,
       capped,
       receive: capped ? route.testCap! : full,
-      bridged: chain.kind === "bridge",
+      chain: chain.kind === "bridge" ? chain.id : undefined,
     };
   }, [amount, route, chain, fees]);
   const amountErr = amountError(amount);
@@ -107,9 +112,21 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
 
   async function startP2p() {
     const stages = stagesFor(chain.kind, true);
-    setRun({ stages, at: 0, note: "", error: "", detailsUrl: "", done: false, p2p: true, confirming: false });
+    setRun({
+      stages,
+      at: 0,
+      note: "",
+      error: "",
+      detailsUrl: "",
+      done: false,
+      p2p: true,
+      confirming: false,
+      times: {},
+      fast: false,
+    });
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
+    const stamp = (id: StageId) => setRun((r) => (r ? { ...r, times: { [id]: Date.now(), ...r.times } } : r));
     try {
       const { liveDeps } = await import("./services/live");
       await runP2p(
@@ -126,9 +143,11 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         await liveDeps(),
         {
           stage: (id) => {
+            stamp(id);
             update({ at: stages.indexOf(id), note: "" });
             onEvent?.({ event: "stage", stage: id });
           },
+          bridged: (fast) => update({ fast }),
           note: (note) => update({ note }),
           detailsUrl: () => undefined,
           confirmArrival: () =>
@@ -138,7 +157,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             }),
         },
       );
-      update({ at: stages.length, done: true, note: "" });
+      update({ at: stages.length, done: true, note: "", endAt: Date.now() });
       onEvent?.({ event: "done" });
     } catch (e) {
       update({ error: message(e), confirming: false });
@@ -157,9 +176,21 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       popup.document.body.textContent = "Getting your payout details ready…";
     }
     const stages = stagesFor(chain.kind);
-    setRun({ stages, at: 0, note: "", error: "", detailsUrl: "", done: false, p2p: false, confirming: false });
+    setRun({
+      stages,
+      at: 0,
+      note: "",
+      error: "",
+      detailsUrl: "",
+      done: false,
+      p2p: false,
+      confirming: false,
+      times: {},
+      fast: false,
+    });
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
+    const stamp = (id: StageId) => setRun((r) => (r ? { ...r, times: { [id]: Date.now(), ...r.times } } : r));
     try {
       const { liveDeps } = await import("./services/live");
       await runCashOut(
@@ -176,14 +207,16 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         await liveDeps(),
         {
           stage: (id) => {
+            stamp(id);
             update({ at: stages.indexOf(id), note: "" });
             onEvent?.({ event: "stage", stage: id });
           },
+          bridged: (fast) => update({ fast }),
           note: (note) => update({ note }),
           detailsUrl: (detailsUrl) => update({ detailsUrl }),
         },
       );
-      update({ at: stages.length, done: true, note: "" });
+      update({ at: stages.length, done: true, note: "", endAt: Date.now() });
       onEvent?.({ event: "done" });
     } catch (e) {
       popup?.close();
@@ -191,6 +224,8 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       onEvent?.({ event: "error" });
     }
   }
+
+  const timing = run?.endAt ? transferTiming(run.times, run.endAt) : null;
 
   return (
     <>
@@ -333,6 +368,9 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       {step === "track" && run && (
         <div>
           <h2>{run.done ? "Money sent" : run.error ? "Stopped" : "On its way"}</h2>
+          {run.done && timing && (
+            <SpeedResult timing={timing} fast={run.fast} arrived={run.p2p ? "Paid to your bank" : "Payout sent"} />
+          )}
           <ol className="stages">
             {run.stages.map((id, i) => (
               <li key={id} className={i < run.at ? "done" : i === run.at && !run.error ? "now" : ""}>
@@ -373,7 +411,7 @@ type Q = {
   full: number;
   receive: number;
   capped: boolean;
-  bridged: boolean;
+  chain?: string;
 };
 
 const feeText = (q: Q, route: Route) => {
@@ -385,11 +423,7 @@ const feeText = (q: Q, route: Route) => {
 
 function Quote({ q, route }: { q: Q; route: Route }) {
   const cur = route.currency;
-  const arrives = q.bridged
-    ? q.plan.fast
-      ? " Reaches Stellar in about a minute."
-      : " Reaches Stellar in about 20 minutes."
-    : "";
+  const arrives = q.chain ? ` Reaches Stellar in ${bridgeTime(q.plan, q.chain)}.` : "";
   const note = route.externalFee
     ? "Before the Stellar test anchor's own fee."
     : q.capped

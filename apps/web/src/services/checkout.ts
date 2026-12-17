@@ -44,7 +44,7 @@ export const checkoutStages = (kind: "bridge" | "native"): CheckoutStage[] =>
 export async function runCheckout(
   q: CheckoutOrder,
   deps: CheckoutDeps,
-  on: { stage(id: CheckoutStage): void; note(text: string): void },
+  on: { stage(id: CheckoutStage): void; note(text: string): void; bridged?(fast: boolean): void },
 ): Promise<{ hash: string; received: string }> {
   // Checked first, so no USDC leaves the source chain for an account that cannot take it.
   if (!(await deps.acceptsUsdc(q.merchant))) throw new Error("This merchant can't receive USDC on Stellar yet");
@@ -60,7 +60,8 @@ export async function runCheckout(
   const { gross, plan } = checkoutBurn(await deps.bridgeFees().catch(() => null), q.chain.id, toUnits6(q.amount));
   const burnTx = await source.burn(gross, q.merchant, plan);
   on.stage("bridge");
-  on.note(bridgeNote(plan));
+  on.bridged?.(plan.fast);
+  on.note(bridgeNote(plan, q.chain.id));
   const minted = await deps.requestMint({
     source_domain: SOURCE_DOMAIN[q.chain.id],
     tx_hash: burnTx,

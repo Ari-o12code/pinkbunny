@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { BridgeFees } from "@cashout/core/src/bridgeFee";
 import { CHAINS } from "./chains";
 import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
+import { SpeedResult } from "./SpeedBunny";
+import { transferTiming, type StageTimes } from "./services/timing";
 import { formatUsdc, parseUsdc } from "./validate";
 
 export interface Order {
@@ -21,6 +23,9 @@ interface Run {
   error: string;
   hash: string;
   received: string;
+  times: StageTimes;
+  endAt?: number;
+  fast: boolean;
 }
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
@@ -44,7 +49,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
 
   async function pay() {
     const stages = checkoutStages(chain.kind);
-    setRun({ stages, at: 0, note: "", error: "", hash: "", received: "" });
+    setRun({ stages, at: 0, note: "", error: "", hash: "", received: "", times: {}, fast: false });
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
     try {
       const { liveCheckoutDeps } = await import("./services/live");
@@ -53,13 +58,15 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
         await liveCheckoutDeps(),
         {
           stage: (id) => {
+            setRun((x) => (x ? { ...x, times: { [id]: Date.now(), ...x.times } } : x));
             update({ at: stages.indexOf(id), note: "" });
             onEvent?.({ event: "stage", stage: id });
           },
           note: (note) => update({ note }),
+          bridged: (fast) => update({ fast }),
         },
       );
-      update({ at: stages.length, hash: r.hash, received: r.received, note: "" });
+      update({ at: stages.length, hash: r.hash, received: r.received, note: "", endAt: Date.now() });
       onEvent?.({ event: "paid", tx: r.hash });
     } catch (e) {
       update({ error: message(e) });
@@ -113,6 +120,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     );
 
   const done = !!run.hash;
+  const timing = run.endAt ? transferTiming(run.times, run.endAt) : null;
   return (
     <div>
       <h2>{done ? "Paid" : run.error ? "Stopped" : "Paying"}</h2>
@@ -124,6 +132,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
         ))}
       </ol>
       {run.note && !run.error && <p>{run.note}</p>}
+      {done && timing && <SpeedResult timing={timing} fast={run.fast} arrived="Paid" />}
       {done && (
         <p>
           {short(order.merchant)} received {run.received} USDC.{" "}

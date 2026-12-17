@@ -107,17 +107,35 @@ describe("cash-out flow", () => {
     const plan = planBridge(fees, 6, 25_000_000n);
     const ready = { ...READY, amount_in: "24.9967500" };
     const { d, calls } = deps([ready, { status: "completed" }], [], fees);
-    await runCashOut({ ...base, chain: { id: "base", kind: "bridge" }, plan }, d, progress().on);
+    const notes: string[] = [];
+    const on = {
+      ...progress().on,
+      note: (n: string) => notes.push(n),
+      bridged: (f: boolean) => notes.push(`fast:${f}`),
+    };
+    await runCashOut({ ...base, chain: { id: "base", kind: "bridge" }, plan }, d, on);
     expect(calls).toContain("start:anchor.test:GDEVICE:24.996750:NGN");
     expect(calls).toContain("burn:25000000:GDEVICE:fast:3250");
+    expect(notes).toEqual(
+      expect.arrayContaining(["fast:true", "Circle confirms the transfer, which takes under a minute on testnet"]),
+    );
   });
 
   it("falls back to a standard burn when Circle's fast fee went up", async () => {
     const plan = planBridge({ allowance: 1000, fast: { 6: 130 } }, 6, 25_000_000n);
     const ready = { ...READY, amount_in: "24.9967500" };
     const { d, calls } = deps([ready, { status: "completed" }], [], { allowance: 1000, fast: { 6: 500 } });
-    await runCashOut({ ...base, chain: { id: "base", kind: "bridge" }, plan }, d, progress().on);
+    const notes: string[] = [];
+    const on = {
+      ...progress().on,
+      note: (n: string) => notes.push(n),
+      bridged: (f: boolean) => notes.push(`fast:${f}`),
+    };
+    await runCashOut({ ...base, chain: { id: "base", kind: "bridge" }, plan }, d, on);
     expect(calls).toContain("burn:25000000:GDEVICE");
+    expect(notes).toEqual(
+      expect.arrayContaining(["fast:false", "Circle confirms the transfer, which takes about 20 minutes on testnet"]),
+    );
   });
 
   it("pays straight from Freighter for Stellar and links the form when no popup opened", async () => {

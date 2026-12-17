@@ -65,6 +65,8 @@ export interface Progress {
   detailsUrl(url: string): void;
   /** Resolves when the user says the money arrived. Only the P2P route asks. */
   confirmArrival?(): Promise<void>;
+  /** Whether the burn went out as a fast transfer. */
+  bridged?(fast: boolean): void;
 }
 
 export const SOURCE_DOMAIN: Record<string, number> = {
@@ -141,10 +143,12 @@ export async function burnPlan(deps: Pick<FlowDeps, "bridgeFees">, chain: string
   return confirmPlan(planned, planBridge(fees, SOURCE_DOMAIN[chain], gross));
 }
 
-export const bridgeNote = (plan: BridgePlan) =>
-  plan.fast
-    ? "Circle confirms the transfer, usually within a minute"
-    : "Circle confirms the transfer, which takes about 20 minutes on testnet";
+/** Typical wait for Circle's attestation on testnet. */
+export const bridgeTime = (plan: BridgePlan, chain: string) =>
+  plan.fast || chain === "solana" ? "under a minute" : "about 20 minutes";
+
+export const bridgeNote = (plan: BridgePlan, chain: string) =>
+  `Circle confirms the transfer, which takes ${bridgeTime(plan, chain)} on testnet`;
 
 /** Moves USDC from the source chain onto the user's Stellar account. `net` is what must arrive. */
 async function bridgeIn(
@@ -161,7 +165,8 @@ async function bridgeIn(
   const plan = await burnPlan(deps, chain, gross, planned);
   const burnTx = await source.burn(gross, signer.publicKey(), plan);
   on.stage("bridge");
-  on.note(bridgeNote(plan));
+  on.bridged?.(plan.fast);
+  on.note(bridgeNote(plan, chain));
   await deps.requestMint({ source_domain: SOURCE_DOMAIN[chain], tx_hash: burnTx, recipient: signer.publicKey() });
 }
 
