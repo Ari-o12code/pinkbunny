@@ -15,7 +15,7 @@ Testnet and devnet only.
 - `services/relayer`: fee relayer. Opens sponsored accounts the user signs for, pays for `mint_and_forward`, and covers the fee on the user's USDC payment to a listed payout partner
   after checking the attested message it fetched from Circle. It never holds user funds.
 - `services/anchor`: test anchor (SEP-1, SEP-10, SEP-24) for NGN, GHS and TRY withdrawals. NGN payouts go through Paystack test mode. GHS and TRY payouts are simulated.
-- `services/live-bridge`: live bridge run, Solana devnet USDC to a Stellar testnet account.
+- `services/live-bridge`: live runs against testnet. CCTP bridge runs from Solana devnet, Base Sepolia and Ethereum Sepolia to a Stellar testnet account, plus end-to-end cash-out, P2P, checkout and anchor checks.
 
 ## Live Demo
 
@@ -94,13 +94,15 @@ The hosted build on Vercel derives every key from one `PINKBUNNY_SECRET` (see `s
 
 The GitHub Actions workflows run each flow against testnet with throwaway keys, so they need no secrets.
 
-| Workflow                    | What it proves                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------------- |
-| `live-bridge`               | Burns devnet USDC on Solana and mints it to a hidden Stellar account through CCTP     |
-| `e2e` with `route=sep24`    | Cash-out through the hosted anchor to a Paystack test bank account                    |
-| `e2e` with `route=p2p`      | Cash-out through the Soroban escrow and an LP                                         |
-| `e2e` with `route=checkout` | Shop payment from a Stellar wallet, and the shop's check of the bridged payment above |
-| `anchor-check`              | Our anchor and the public test anchors pass SEP-10 and start a withdrawal             |
+| Workflow                    | What it proves                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `live-bridge`               | Burns devnet USDC on Solana and mints it to a hidden Stellar account through CCTP                                                        |
+| `live-bridge-evm`           | The same bridge from Base Sepolia and Ethereum Sepolia                                                                                   |
+| `e2e` with `route=sep24`    | Cash-out through the hosted anchor. `currency=NGN` pays a Paystack test bank account, and `GHS` and `TRY` complete on the simulated rail |
+| `e2e` with `route=p2p`      | Cash-out through the Soroban escrow and an LP                                                                                            |
+| `e2e` with `route=checkout` | Shop payment from a Stellar wallet, and the shop's check of the bridged payment above                                                    |
+| `anchor-check`              | Our anchor and the public test anchors pass SEP-10 and start a withdrawal                                                                |
+| `usd-anchor`                | US dollar withdrawal on testanchor.stellar.org through SEP-12 and SEP-6                                                                  |
 
 To run the bridge from your own machine:
 
@@ -148,7 +150,9 @@ The same script takes payments. The payer picks Solana, Base, Ethereum or a Stel
 
 The anchor sends each payout through a payout rail. A rail lists the banks for a currency, sends the payout and returns the provider's reference, reports a low balance and says whether the currency uses a provider sandbox. To add another provider, write a rail for its API and select it in `railFromEnv`. The withdrawal flow, the P2P route and the widget do not change.
 
-The Paystack rail runs only with a test key (`sk_test_` or `rk_test_`). It sends NGN to the chosen bank with the reference `pinkbunny-<withdrawal id>`. Other currencies use the simulated rail. Test payouts are capped at 50 NGN. The form stops taking NGN cash-outs when the test balance is low.
+The Paystack rail runs only with a test key (`sk_test_` or `rk_test_`). It sends NGN to the chosen bank with the reference `pinkbunny-<withdrawal id>`. GHS and TRY use the simulated rail. Test payouts are capped at 50 NGN.
+
+US dollar payouts go to testanchor.stellar.org, the Stellar Development Foundation's reference anchor. Its SEP-24 withdrawal opens the anchor's own form in the browser. The `usd-anchor` run tries the same withdrawal without a browser: SEP-10 sign-in and SEP-12 KYC pass, but on Dec 17, 2026 the anchor left the SEP-6 withdrawal at `incomplete` and gave no payment address. The form stops taking NGN cash-outs when the test balance is low.
 
 Paystack transfer approvals are on for the test integration. Paystack posts each transfer to `/anchor/paystack/approve` before it sends the money. The anchor approves a transfer only if it is a naira payout that the anchor is sending, or sent less than 10 minutes ago, with the same reference and amount. All other transfers are rejected, so a transfer made with a leaked key does not go through. The endpoint logs approvals and the field names of rejected requests, never their values.
 

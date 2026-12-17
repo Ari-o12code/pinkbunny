@@ -120,7 +120,7 @@ async function main() {
     .build();
   pay.sign(user);
   const { hash } = await post("/v1/payments", { transaction: pay.toXDR() });
-  log(`E6 relayer paid the anchor, fee sponsored: ${hash.slice(0, 12)}`);
+  log(`E6 relayer paid the anchor, fee sponsored: ${hash}`);
 
   for (let i = 0; i < 40 && t.status !== "completed" && t.status !== "error"; i++) {
     await sleep(3000);
