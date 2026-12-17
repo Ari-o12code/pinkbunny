@@ -50,7 +50,37 @@ describe("recover", () => {
     expect(sent).toEqual([`${user}:0.1`]);
   });
 
-  it("never sends a refund twice when the first submit timed out after landing", async () => {
+  it.each([
+    ["accepts", false],
+    ["rejects", true],
+  ])(
+    "never sends a refund twice when the first submit timed out after landing (network %s a repeat)",
+    async (_, rejectRepeat) => {
+      const store = new MemoryStore();
+      const failing: Rail = {
+        ...simulatedRail,
+        pay: async () => Promise.reject(new Error("down")),
+        sent: async () => "not_sent",
+      };
+      await store.put(withdrawal("w1"));
+      const { payer, sent, failNext } = fakePayer({ rejectRepeat });
+      failNext();
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const p = { txHash: "pay1", from: user, to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
+      expect(
+        await processPayment(store, dist, { ...p, amount: "0.1", memo: "w1", memoType: "text" }, failing, now, payer),
+      ).toBe("held");
+      quiet.mockRestore();
+      expect((await store.get("w1"))?.status).toBe("error");
+      await recover({ store, rail: failing, send: payer, now });
+      await recover({ store, rail: failing, send: payer, now });
+      expect(sent).toEqual([`${user}:0.1`]);
+      expect((await store.get("w1"))?.status).toBe("refunded");
+      expect(await store.openRefunds()).toEqual([]);
+    },
+  );
+
+  it("never builds a second refund while the first can still land", async () => {
     const store = new MemoryStore();
     const failing: Rail = {
       ...simulatedRail,
@@ -58,20 +88,39 @@ describe("recover", () => {
       sent: async () => "not_sent",
     };
     await store.put(withdrawal("w1"));
-    const { payer, sent, failNext } = fakePayer();
-    failNext();
+    const { payer, sent, stallNext } = fakePayer();
+    stallNext();
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const p = { txHash: "pay1", from: user, to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
-    expect(
-      await processPayment(store, dist, { ...p, amount: "0.1", memo: "w1", memoType: "text" }, failing, now, payer),
-    ).toBe("held");
+    await processPayment(store, dist, { ...p, amount: "0.1", memo: "w1", memoType: "text" }, failing, now, payer);
     quiet.mockRestore();
-    expect((await store.get("w1"))?.status).toBe("error");
+    expect(sent).toEqual([]);
     await recover({ store, rail: failing, send: payer, now });
     await recover({ store, rail: failing, send: payer, now });
     expect(sent).toEqual([`${user}:0.1`]);
     expect((await store.get("w1"))?.status).toBe("refunded");
-    expect(await store.openRefunds()).toEqual([]);
+  });
+
+  it("waits, and builds no other refund, while the network can't say if the first landed", async () => {
+    const store = new MemoryStore();
+    const failing: Rail = {
+      ...simulatedRail,
+      pay: async () => Promise.reject(new Error("down")),
+      sent: async () => "not_sent",
+    };
+    await store.put(withdrawal("w1"));
+    const { payer, sent, stallNext } = fakePayer();
+    stallNext();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const p = { txHash: "pay1", from: user, to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
+    await processPayment(store, dist, { ...p, amount: "0.1", memo: "w1", memoType: "text" }, failing, now, payer);
+    quiet.mockRestore();
+    const unsure = { ...payer, landed: async () => "unknown" as const };
+    await recover({ store, rail: failing, send: unsure, now });
+    expect((await store.get("w1"))?.status).toBe("error");
+    await recover({ store, rail: failing, send: payer, now });
+    expect(sent).toEqual([`${user}:0.1`]);
+    expect((await store.get("w1"))?.status).toBe("refunded");
   });
 
   it("completes a failed payout the provider did send, without a refund", async () => {
