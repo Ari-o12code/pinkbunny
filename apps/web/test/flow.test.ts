@@ -3,6 +3,7 @@ import type { TxSigner } from "@cashout/core/src/anchor";
 import type { P2pStatus } from "@cashout/core/src/p2pClient";
 import { planBridge, type BridgeFees } from "@cashout/core/src/bridgeFee";
 import {
+  NOT_ARRIVED,
   payoutFrom,
   runCashOut,
   runP2p,
@@ -26,12 +27,14 @@ function deps(statuses: Status[], p2p: P2pStatus[] = [], fees: BridgeFees | null
   let i = 0;
   let j = 0;
   let clock = 1_000_000_000_000;
+  const ledger = { held: 0, burned: 0n, arriveAt: Infinity, delayMs: 4_000 };
   const d: FlowDeps = {
     sourceWallet: async (chain) => (
       calls.push(`wallet:${chain}`),
       {
         burn: async (amount, to, plan) => (
           calls.push(`burn:${amount}:${to}${plan?.fast ? `:fast:${plan.maxFee}` : ""}`),
+          (ledger.burned = amount - (plan?.maxFee ?? 0n)),
           "0xburn"
         ),
       }
@@ -43,7 +46,11 @@ function deps(statuses: Status[], p2p: P2pStatus[] = [], fees: BridgeFees | null
       calls.push(`start:${q.domain}:${q.signer.publicKey()}:${q.amount}:${q.currency}`),
       { id: "w1", url: "https://anchor.test/form", status: async () => statuses[Math.min(i++, statuses.length - 1)] }
     ),
-    requestMint: async (q) => calls.push(`mint:${q.source_domain}:${q.tx_hash}:${q.recipient}`),
+    requestMint: async (q) => (
+      calls.push(`mint:${q.source_domain}:${q.tx_hash}:${q.recipient}`),
+      (ledger.arriveAt = clock + ledger.delayMs)
+    ),
+    usdcHeld: async () => ledger.held + (clock >= ledger.arriveAt ? Number(ledger.burned) / 1e6 : 0),
     bridgeFees: async () => fees,
     payAnchor: async (s, p) => (calls.push(`pay:${s.publicKey()}:${p.amount}:${p.memo}`), "abcdef123"),
     payFromWallet: async (s, p) => (calls.push(`wallet-pay:${s.publicKey()}:${p.amount}`), "fedcba321"),
@@ -68,7 +75,7 @@ function deps(statuses: Status[], p2p: P2pStatus[] = [], fees: BridgeFees | null
       clock += ms;
     },
   };
-  return { d, calls };
+  return { d, calls, ledger };
 }
 
 const progress = () => {
@@ -153,6 +160,35 @@ describe("cash-out flow", () => {
     expect(calls).toEqual(["start:anchor.test:GFREIGHTER:25:NGN", "wallet-pay:GFREIGHTER:25.0000000"]);
   });
 
+  it("pays only once the minted USDC shows on Stellar", async () => {
+    const { d, calls, ledger } = deps([READY, { status: "completed" }]);
+    ledger.delayMs = 9_000;
+    const pay = d.payAnchor;
+    d.payAnchor = async (s, p) => {
+      expect(await d.usdcHeld(s.publicKey())).toBeGreaterThanOrEqual(Number(p.amount));
+      return pay(s, p);
+    };
+    await runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, progress().on);
+    expect(calls.at(-1)).toBe("pay:GDEVICE:25.0000000:m1");
+  });
+
+  it("uses USDC already on the account instead of sending more", async () => {
+    const { d, calls, ledger } = deps([READY, { status: "completed" }]);
+    ledger.held = 25;
+    await runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, progress().on);
+    expect(calls.some((c) => c.startsWith("burn") || c.startsWith("mint"))).toBe(false);
+    expect(calls.at(-1)).toBe("pay:GDEVICE:25.0000000:m1");
+  });
+
+  it("stops without paying when the USDC never shows", async () => {
+    const { d, calls, ledger } = deps([READY, { status: "completed" }]);
+    ledger.delayMs = Infinity;
+    await expect(runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, progress().on)).rejects.toThrow(
+      NOT_ARRIVED,
+    );
+    expect(calls.some((c) => c.startsWith("pay"))).toBe(false);
+  });
+
   it("stops before any signing when the wallet holds too little", async () => {
     const { d, calls } = deps([READY]);
     const from = d.sourceWallet;
@@ -180,7 +216,7 @@ describe("cash-out flow", () => {
   it("stops when the anchor reports an error", async () => {
     const { d } = deps([READY, { status: "error" }]);
     await expect(runCashOut({ ...base, chain: { id: "stellar", kind: "native" } }, d, progress().on)).rejects.toThrow(
-      /stopped the withdrawal/,
+      /didn't go through/,
     );
   });
 

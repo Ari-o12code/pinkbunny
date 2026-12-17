@@ -46,6 +46,8 @@ export interface FlowDeps {
   holdUsdc(s: TxSigner, amount: string): Promise<void>;
   /** Why the user's own Stellar wallet cannot cover `amount`, or null when it can. */
   stellarShortfall?(s: TxSigner, amount: string): Promise<string | null>;
+  /** USDC held on a Stellar account. */
+  usdcHeld(account: string): Promise<number>;
   now(): number;
   sleep(ms: number): Promise<void>;
 }
@@ -89,22 +91,28 @@ export const stagesFor = (kind: "bridge" | "native", p2p = false): StageId[] => 
 const POLL_MS = 3000;
 const DETAILS_WAIT_MS = 15 * 60_000;
 const PAYOUT_WAIT_MS = 10 * 60_000;
+const ARRIVAL_WAIT_MS = 2 * 60_000;
+export const NOT_ARRIVED = "Your USDC is still on its way. It's safe, so try again in a few minutes.";
 
 async function waitFor(
   w: Withdrawal,
   done: (s: Status) => boolean,
   deps: FlowDeps,
   limitMs: number,
-  what: string,
+  late: string,
 ): Promise<Status> {
   for (let waited = 0; waited <= limitMs; waited += POLL_MS) {
     const s = await w.status();
     if (s.status === "error" || s.status === "expired" || s.status === "refunded")
-      throw new Error(`The payout partner stopped the withdrawal (${s.status})`);
+      throw new Error(
+        s.status === "refunded"
+          ? "The payout was refunded to your PinkBunny account."
+          : "The payout didn't go through.",
+      );
     if (done(s)) return s;
     await deps.sleep(POLL_MS);
   }
-  throw new Error(`Timed out waiting for ${what}`);
+  throw new Error(late);
 }
 
 /** Anchors may write amounts with seven decimals. CCTP moves six. */
@@ -179,13 +187,32 @@ async function bridgeIn(
   on: Progress,
 ) {
   on.stage("send");
-  const gross = toUnits6(net) + planned.maxFee;
+  const account = signer.publicKey();
+  const want = toUnits6(net);
+  if ((await heldUnits(deps, account)) >= want) {
+    on.note("Using the USDC already on your PinkBunny account");
+    return;
+  }
+  const gross = want + planned.maxFee;
   const plan = await burnPlan(deps, chain, gross, planned);
-  const burnTx = await source.burn(gross, signer.publicKey(), plan);
+  const burnTx = await source.burn(gross, account, plan);
   on.stage("bridge");
   on.bridged?.(plan.fast);
   on.note(bridgeNote(plan, chain));
-  await deps.requestMint({ source_domain: SOURCE_DOMAIN[chain], tx_hash: burnTx, recipient: signer.publicKey() });
+  await deps.requestMint({ source_domain: SOURCE_DOMAIN[chain], tx_hash: burnTx, recipient: account });
+  await arrival(deps, account, want);
+}
+
+const heldUnits = async (deps: FlowDeps, account: string) =>
+  BigInt(Math.floor((await deps.usdcHeld(account).catch(() => 0)) * 1e6 + 1e-3));
+
+/** The mint is only sent when the relayer answers, so wait until the USDC shows before spending it. */
+async function arrival(deps: FlowDeps, account: string, want: bigint) {
+  const until = deps.now() + ARRIVAL_WAIT_MS;
+  while ((await heldUnits(deps, account)) < want) {
+    if (deps.now() > until) throw new Error(NOT_ARRIVED);
+    await deps.sleep(2_000);
+  }
 }
 
 export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Promise<Status> {
@@ -208,7 +235,7 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
     (s) => s.status === "pending_user_transfer_start",
     deps,
     DETAILS_WAIT_MS,
-    "the payout details",
+    "The payout details weren't finished in time. Try again.",
   );
   q.popup?.close();
   const payout = payoutFrom(ready);
@@ -225,7 +252,13 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
   on.note(`Stellar payment ${hash.slice(0, 8)}… sent`);
 
   on.stage("payout");
-  return waitFor(w, (s) => s.status === "completed", deps, PAYOUT_WAIT_MS, "the payout");
+  return waitFor(
+    w,
+    (s) => s.status === "completed",
+    deps,
+    PAYOUT_WAIT_MS,
+    "The payout is taking longer than usual. Check your bank shortly.",
+  );
 }
 
 const P2P_MARGIN_MS = 5 * 60_000;

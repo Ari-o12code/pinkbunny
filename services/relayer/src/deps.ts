@@ -31,11 +31,26 @@ export function networkDeps(env: Env, clientId: RelayerDeps["clientId"]): Omit<R
         throw e;
       }
     },
-    submitClassic: async (tx) => (await horizon.submitTransaction(tx)).hash,
+    submitClassic: async (tx) => {
+      try {
+        return (await horizon.submitTransaction(tx)).hash;
+      } catch (e) {
+        const codes = (e as { response?: { data?: { extras?: { result_codes?: unknown } } } }).response?.data?.extras
+          ?.result_codes;
+        throw new Error(codes ? `horizon refused: ${JSON.stringify(codes)}` : String(e));
+      }
+    },
     prepare: (tx) => soroban.prepareTransaction(tx),
+    // Waits for the ledger so callers never spend funds a pending invoke has not delivered yet.
     sendInvoke: async (tx) => {
       const r = await soroban.sendTransaction(tx);
-      if (r.status === "ERROR") throw new Error("send failed");
+      if (r.status === "ERROR") throw new Error(`invoke rejected: ${r.errorResult?.toXDR("base64") ?? "unknown"}`);
+      for (let i = 0; i < 25; i++) {
+        await new Promise((ok) => setTimeout(ok, 1_000));
+        const got = await soroban.getTransaction(r.hash).catch(() => null);
+        if (got?.status === rpc.Api.GetTransactionStatus.SUCCESS) return r.hash;
+        if (got?.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error(`invoke failed on chain: ${r.hash}`);
+      }
       return r.hash;
     },
     getAttestation: async (domain, txHash) => {

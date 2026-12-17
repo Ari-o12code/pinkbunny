@@ -5,6 +5,7 @@ import { bridgeTime } from "./services/flow";
 import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
 import { FeeInfo } from "./FeeInfo";
 import { steps } from "./stages";
+import { userMessage } from "./errors";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { formatFee, parseUsdc } from "./validate";
@@ -30,7 +31,6 @@ interface Run {
   endAt?: number;
   fast: boolean;
 }
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 
 export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e: CheckoutEvent) => void }) {
@@ -53,6 +53,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     const stages = checkoutStages(chain.kind);
     setRun({ stages, at: 0, note: "", error: "", hash: "", received: "", times: {}, fast: false });
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
+    let current: CheckoutStage | undefined;
     try {
       const { liveCheckoutDeps } = await import("./services/live");
       const r = await runCheckout(
@@ -60,6 +61,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
         await liveCheckoutDeps(),
         {
           stage: (id) => {
+            current = id;
             setRun((x) => (x ? { ...x, times: { [id]: Date.now(), ...x.times } } : x));
             update({ at: stages.indexOf(id), note: "" });
             onEvent?.({ event: "stage", stage: id });
@@ -71,7 +73,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
       update({ at: stages.length, hash: r.hash, received: r.received, note: "", endAt: Date.now() });
       onEvent?.({ event: "paid", tx: r.hash });
     } catch (e) {
-      update({ error: message(e) });
+      update({ error: userMessage(e, current, "Payment") });
       onEvent?.({ event: "error" });
     }
   }

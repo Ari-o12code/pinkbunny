@@ -37,6 +37,7 @@ export async function liveDeps(): Promise<FlowDeps> {
     escrow: (s, policy, req) => p2p.escrowCall(s, RELAYER_URL, policy, req),
     holdUsdc: (s, amount) => pay.holdUsdc(s, amount),
     stellarShortfall: (s, amount) => pay.stellarShortfall(s.publicKey(), amount),
+    usdcHeld: (a) => pay.usdcBalance(a),
     now: Date.now,
     sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
   };

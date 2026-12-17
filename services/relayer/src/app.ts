@@ -73,6 +73,7 @@ export function createApp(d: RelayerDeps) {
   const builds = new RateLimiter(10, 60_000);
   const lookups = new RateLimiter(60, 60_000);
 
+  const logged = (what: string, e: unknown) => console.error(`${what}: ${e instanceof Error ? e.message : e}`);
   const bad = (c: Context, error: string, status: 400 | 404 | 409 | 422 | 429 | 502 = 400) => c.json({ error }, status);
   const body = async (c: Context) => ((await c.req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
   const policyError = (c: Context, e: unknown) => {
@@ -141,7 +142,8 @@ export function createApp(d: RelayerDeps) {
     tx.sign(d.sponsor);
     try {
       return c.json({ hash: await d.submitClassic(tx), account: user });
-    } catch {
+    } catch (e) {
+      logged("account submit", e);
       return bad(c, "submission failed", 502);
     }
   });
@@ -173,7 +175,8 @@ export function createApp(d: RelayerDeps) {
     bump.sign(d.sponsor);
     try {
       return c.json({ hash: await d.submitClassic(bump) });
-    } catch {
+    } catch (e) {
+      logged("payment submit", e);
       return bad(c, "submission failed", 502);
     }
   });
@@ -247,7 +250,8 @@ export function createApp(d: RelayerDeps) {
     bump.sign(d.sponsor);
     try {
       return c.json({ hash: await d.sendInvoke(bump) });
-    } catch {
+    } catch (e) {
+      logged("escrow submit", e);
       return bad(c, "submission failed", 502);
     }
   });
@@ -309,6 +313,7 @@ export function createApp(d: RelayerDeps) {
     } catch (e) {
       await replay.release(check.key);
       if (e instanceof SponsorPolicyError) return policyError(c, e);
+      logged("mint submit", e);
       return bad(c, "mint submission failed", 502);
     }
   });

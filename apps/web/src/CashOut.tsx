@@ -5,6 +5,7 @@ import { SOURCE_DOMAIN, bridgeTime, runCashOut, runP2p, stagesFor, type StageId 
 import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { FeeInfo } from "./FeeInfo";
 import { steps } from "./stages";
+import { userMessage } from "./errors";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
@@ -53,7 +54,6 @@ interface Run {
   fast: boolean;
 }
 type P2pOptions = { open: boolean; banks: Bank[] } | "failed";
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 
 export interface Preset {
   amount?: string;
@@ -138,6 +138,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
     const stamp = (id: StageId) => setRun((r) => (r ? { ...r, times: { [id]: Date.now(), ...r.times } } : r));
+    let current: StageId | undefined;
     try {
       const { liveDeps } = await import("./services/live");
       await runP2p(
@@ -154,6 +155,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         await liveDeps(),
         {
           stage: (id) => {
+            current = id;
             stamp(id);
             update({ at: stages.indexOf(id), note: "" });
             onEvent?.({ event: "stage", stage: id });
@@ -171,7 +173,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       update({ at: stages.length, done: true, note: "", endAt: Date.now() });
       onEvent?.({ event: "done" });
     } catch (e) {
-      update({ error: message(e), confirming: false });
+      update({ error: userMessage(e, current), confirming: false });
       onEvent?.({ event: "error" });
     }
   }
@@ -202,6 +204,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
     const stamp = (id: StageId) => setRun((r) => (r ? { ...r, times: { [id]: Date.now(), ...r.times } } : r));
+    let current: StageId | undefined;
     try {
       const { liveDeps } = await import("./services/live");
       await runCashOut(
@@ -218,6 +221,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         await liveDeps(),
         {
           stage: (id) => {
+            current = id;
             stamp(id);
             update({ at: stages.indexOf(id), note: "" });
             onEvent?.({ event: "stage", stage: id });
@@ -231,7 +235,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       onEvent?.({ event: "done" });
     } catch (e) {
       popup?.close();
-      update({ error: message(e) });
+      update({ error: userMessage(e, current) });
       onEvent?.({ event: "error" });
     }
   }

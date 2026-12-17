@@ -1,6 +1,19 @@
 // End-to-end check against the hosted site: sponsored account, SEP-10, SEP-24 form, relayed payment, payout.
-// The CCTP leg is covered by run.ts. Here USDC comes from a throwaway XLM account through the testnet DEX.
-import { Account, Asset, BASE_FEE, Horizon, Keypair, Memo, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+// The CCTP leg is covered by run.ts. Here USDC is bought on the testnet DEX, then reaches the user through a
+// Soroban transfer sent without waiting, like a bridge mint, so the payment must wait for it to land.
+import {
+  Account,
+  Address,
+  Asset,
+  BASE_FEE,
+  Horizon,
+  Keypair,
+  Memo,
+  Operation,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+} from "@stellar/stellar-sdk";
 import {
   STELLAR,
   checkSponsoredAccountTx,
@@ -39,6 +52,52 @@ async function post(path: string, body: unknown) {
   return j;
 }
 
+async function usdcBalance(account: string): Promise<number> {
+  const a = await horizon.loadAccount(account);
+  const b = a.balances.find(
+    (x) => "asset_code" in x && x.asset_code === "USDC" && x.asset_issuer === STELLAR.usdcIssuer,
+  );
+  return Number(b?.balance ?? 0);
+}
+
+/** Same rule as the app: spend only once the USDC shows, and give up after two minutes. */
+async function waitForUsdc(account: string, want: number): Promise<number> {
+  const start = Date.now();
+  while ((await usdcBalance(account)) < want) {
+    if (Date.now() - start > 120_000) throw new Error("USDC never landed");
+    await sleep(2000);
+  }
+  return Date.now() - start;
+}
+
+/** A Soroban USDC transfer handed to the network without waiting for the ledger, as the relayer did for mints. */
+async function sendWithoutWaiting(from: Keypair, to: string, amount: string) {
+  const soroban = new rpc.Server(STELLAR.rpc);
+  const units = BigInt(Math.round(Number(amount) * 1e7));
+  const tx = new TransactionBuilder(await soroban.getAccount(from.publicKey()), {
+    fee: BASE_FEE,
+    networkPassphrase: STELLAR.passphrase,
+  })
+    .addOperation(
+      Operation.invokeContractFunction({
+        contract: STELLAR.usdcContract,
+        function: "transfer",
+        args: [
+          new Address(from.publicKey()).toScVal(),
+          new Address(to).toScVal(),
+          nativeToScVal(units, { type: "i128" }),
+        ],
+      }),
+    )
+    .setTimeout(120)
+    .build();
+  const ready = await soroban.prepareTransaction(tx);
+  ready.sign(from);
+  const r = await soroban.sendTransaction(ready);
+  if (r.status !== "PENDING") throw new Error(`transfer ${r.status}`);
+  return r.status;
+}
+
 async function main() {
   if (!TEST_ACCOUNT) throw new Error(`unsupported currency ${CURRENCY}`);
   const payer = Keypair.random();
@@ -61,6 +120,7 @@ async function main() {
   if (!best) throw new Error("no XLM to USDC path on the testnet DEX");
   const payerAcct = await horizon.loadAccount(payer.publicKey());
   const swap = new TransactionBuilder(payerAcct, { fee: BASE_FEE, networkPassphrase: STELLAR.passphrase })
+    .addOperation(Operation.changeTrust({ asset: testnetUsdc() }))
     .addOperation(
       xlmToUsdcOp({
         account: payer.publicKey(),
@@ -69,14 +129,14 @@ async function main() {
         path: best.path.map((p) =>
           p.asset_type === "native" ? Asset.native() : new Asset(p.asset_code, p.asset_issuer),
         ),
-        destination: user.publicKey(),
+        destination: payer.publicKey(),
       }),
     )
     .setTimeout(120)
     .build();
   swap.sign(payer);
   await horizon.submitTransaction(swap);
-  log(`E3 swapped about ${Number(best.source_amount).toFixed(2)} XLM to ${AMOUNT} USDC into the account`);
+  log(`E3 bought ${AMOUNT} USDC for about ${Number(best.source_amount).toFixed(2)} XLM`);
 
   const toml = await readAnchorToml(SITE);
   const token = await sep10Token(SITE, toml, user);
@@ -109,6 +169,11 @@ async function main() {
 
   let t = await sep24Transaction(toml, token, id);
   if (t.status !== "pending_user_transfer_start") throw new Error(`unexpected status ${t.status}`);
+  const handed = await sendWithoutWaiting(payer, user.publicKey(), AMOUNT);
+  const early = await usdcBalance(user.publicKey());
+  log(`E6 transfer sent (${handed}), balance right after: ${early}`);
+  const waited = await waitForUsdc(user.publicKey(), Number(t.amount_in));
+  log(`E6 USDC landed after ${(waited / 1000).toFixed(1)}s`);
   const userAcct = await horizon.loadAccount(user.publicKey());
   const pay = new TransactionBuilder(new Account(user.publicKey(), userAcct.sequence), {
     fee: BASE_FEE,
@@ -122,14 +187,14 @@ async function main() {
     .build();
   pay.sign(user);
   const { hash } = await post("/v1/payments", { transaction: pay.toXDR() });
-  log(`E6 relayer paid the anchor, fee sponsored: ${hash}`);
+  log(`E7 relayer paid the anchor right away, fee sponsored: ${hash}`);
 
   for (let i = 0; i < 40 && t.status !== "completed" && t.status !== "error"; i++) {
     await sleep(3000);
     t = await sep24Transaction(toml, token, id);
   }
   log(
-    `E7 ${CURRENCY} status ${t.status}, ${t.amount_out ?? "?"} out, payout ref ${t.external_transaction_id?.split("-")[0] ?? "none"}: ${t.message ?? ""}`,
+    `E8 ${CURRENCY} status ${t.status}, ${t.amount_out ?? "?"} out, payout ref ${t.external_transaction_id?.split("-")[0] ?? "none"}: ${t.message ?? ""}`,
   );
   if (t.status !== "completed") throw new Error("payout did not complete");
   if (CURRENCY !== "NGN") return;
@@ -143,7 +208,7 @@ async function main() {
     }).then((r) => r.status);
   const changed = await approve(`pinkbunny-${id}`.toLowerCase());
   const unknown = await approve(`pinkbunny-${crypto.randomUUID()}`);
-  log(`E8 approval check refuses a changed amount (${changed}) and an unknown transfer (${unknown})`);
+  log(`E9 approval check refuses a changed amount (${changed}) and an unknown transfer (${unknown})`);
   if (changed !== 400 || unknown !== 400) throw new Error("approval check accepted a transfer it should refuse");
 }
 
