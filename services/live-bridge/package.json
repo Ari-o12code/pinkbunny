@@ -11,12 +11,14 @@
     "deploy-escrow": "tsx deployEscrow.ts",
     "e2e-p2p": "tsx e2eP2p.ts",
     "e2e-checkout": "tsx e2eCheckout.ts",
-    "demo-merchant": "tsx demoMerchant.ts"
+    "demo-merchant": "tsx demoMerchant.ts",
+    "evm": "tsx --env-file-if-exists=.env runEvm.ts"
   },
   "dependencies": {
     "@cashout/core": "workspace:*",
     "@solana/web3.js": "^3.2.1",
-    "@stellar/stellar-sdk": "^17.5.0"
+    "@stellar/stellar-sdk": "^17.5.0",
+    "viem": "^2.58.13"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
