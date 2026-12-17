@@ -54,10 +54,10 @@ const required = (fields: unknown) =>
     .filter(([, f]) => !f?.optional)
     .map(([n]) => n);
 
-async function putCustomer(toml: AnchorToml, token: string, account: string, names: string[], type?: string) {
+async function putCustomer(toml: AnchorToml, token: string, account: string, names: string[], txId?: string) {
   const form = new FormData();
   form.set("account", account);
-  if (type) form.set("type", type);
+  if (txId) form.set("transaction_id", txId);
   for (const n of names) if (TEST_FIELDS[n]) form.set(n, TEST_FIELDS[n]);
   const r = await call(`${toml.sep12}/customer`, token, { method: "PUT", body: form });
   if (r.status >= 300) throw new Error(`SEP-12 PUT ${r.status}: ${String(r.body.error ?? "").slice(0, 120)}`);
@@ -155,18 +155,26 @@ async function main() {
   const tx = async () => ((await call(`${toml.sep6}/transaction?id=${id}`, token)).body.transaction ?? {}) as Json;
   let t = await tx();
   log(`U5b transaction has ${Object.keys(t).join(",")}`);
-  for (let i = 0; i < 60 && t.status !== "pending_user_transfer_start" && !t.withdraw_anchor_account; i++) {
+  // The anchor can ask for more details tied to this one withdrawal.
+  const forTx = await call(`${toml.sep12}/customer?account=${user.publicKey()}&transaction_id=${id}`, token);
+  const txNeeds = required(forTx.body.fields);
+  log(`K4 for this withdrawal: status ${String(forTx.body.status)}, requires ${txNeeds.join(",") || "nothing"}`);
+  if (txNeeds.length) await putCustomer(toml, token, user.publicKey(), txNeeds, id);
+  else await putCustomer(toml, token, user.publicKey(), ["first_name", "last_name", "email_address"], id);
+  for (let i = 0; i < 100 && t.status !== "pending_user_transfer_start" && !t.withdraw_anchor_account; i++) {
     const updates = t.required_customer_info_updates ?? t.required_info_updates;
     if (t.status === "pending_customer_info_update" || updates) {
       const more = Array.isArray(updates)
         ? (updates as string[])
         : fieldNames((await call(`${toml.sep12}/customer?account=${user.publicKey()}`, token)).body.fields);
       log(`U5c ${String(t.status)} asks ${more.join(",")}`);
-      if (more.length) await putCustomer(toml, token, user.publicKey(), more);
+      if (more.length) await putCustomer(toml, token, user.publicKey(), more, id);
     }
     await sleep(3000);
     t = await tx();
   }
+  if (!t.withdraw_anchor_account)
+    log(`U5d still ${String(t.status)}; more_info_url ${t.more_info_url ? "given" : "absent"}`);
   const anchorAccount = String(t.withdraw_anchor_account ?? start.body.account_id ?? "");
   const memo = String(t.withdraw_memo ?? start.body.memo ?? "");
   const memoType = String(t.withdraw_memo_type ?? start.body.memo_type ?? "text");
