@@ -15,5 +15,11 @@
       "destination": "https://www.pinkbunny.app/:path*",
       "permanent": true
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "*": false
+    }
+  }
 }
