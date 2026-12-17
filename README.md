@@ -19,9 +19,9 @@ Testnet and devnet only.
 
 ## Live Demo
 
-- Site: https://pinkbunny-psi.vercel.app
-- Widget demo on a sample shop page: https://pinkbunny-psi.vercel.app/widget-demo.html
-- Checkout: https://pinkbunny-psi.vercel.app/checkout.html
+- Site: https://www.pinkbunny.app
+- Widget demo on a sample shop page: https://www.pinkbunny.app/widget-demo.html
+- Checkout: https://www.pinkbunny.app/checkout.html
 
 Everything runs on Stellar testnet, Solana devnet, Base Sepolia and Ethereum Sepolia. Naira payouts go through Paystack test mode, and GHS and TRY payouts are simulated.
 
@@ -102,7 +102,7 @@ pnpm --filter @cashout/web dev           # http://localhost:5173
 | `RELAYER_ALLOWED_ORIGINS`                       | relayer | Site origins allowed to call the relayer                                      |
 | `VITE_ANCHOR_DOMAIN`, `VITE_RELAYER_URL`        | web     | Where the site finds the anchor and the relayer                               |
 
-The hosted build on Vercel derives every key from one `PINKBUNNY_SECRET` (see `services/vercel/src/config.ts`) and keeps anchor state in Postgres through `DATABASE_URL`.
+The hosted build on Vercel derives every key from one `PINKBUNNY_SECRET` (see `services/vercel/src/config.ts`) and keeps anchor state in Postgres through `DATABASE_URL`. It serves the anchor and relayer on www.pinkbunny.app, and `PINKBUNNY_DOMAIN` sets another domain.
 
 ### Run the Live Tests
 
@@ -133,7 +133,7 @@ Without a `.env`, the run makes throwaway keys in memory and waits for you to fu
 Any site can offer PinkBunny cash-out with one script. The widget runs on the PinkBunny origin in an iframe or a popup, so the user's device key, wallet prompts and payout details never pass through the host page.
 
 ```html
-<script src="https://pinkbunny-psi.vercel.app/embed.js"></script>
+<script src="https://www.pinkbunny.app/embed.js"></script>
 <div data-pinkbunny data-amount="5" data-route="ngn-p2p" data-lock></div>
 <button data-pinkbunny-open data-amount="5" data-route="ngn-p2p" data-lock>Cash out</button>
 ```

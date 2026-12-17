@@ -5,7 +5,7 @@ on:
     inputs:
       site:
         description: Hosted domain
-        default: pinkbunny-psi.vercel.app
+        default: www.pinkbunny.app
       amount:
         description: USDC to cash out
         default: "2"

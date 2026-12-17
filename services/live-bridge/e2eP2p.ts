@@ -17,7 +17,7 @@ import {
   type P2pStatus,
 } from "@cashout/core";
 
-const SITE = process.env.SITE?.trim() || "pinkbunny-psi.vercel.app";
+const SITE = process.env.SITE?.trim() || "www.pinkbunny.app";
 const AMOUNT = process.env.AMOUNT?.trim() || "2";
 const TEST_BANK = "057";
 const TEST_ACCOUNT = "1000000001";

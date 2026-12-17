@@ -28,11 +28,17 @@ describe("hostedEnv", () => {
     const e = hostedEnv({
       PINKBUNNY_SECRET: master,
       ANCHOR_SIGNING_SECRET: signing,
-      VERCEL_PROJECT_PRODUCTION_URL: "x.vercel.app",
+      PINKBUNNY_DOMAIN: "x.example",
     });
     expect(e.ANCHOR_SIGNING_SECRET).toBe(signing);
-    expect(e.ANCHOR_BASE_URL).toBe("https://x.vercel.app/anchor");
-    expect(e.RELAYER_ALLOWED_ORIGINS).toBe("https://x.vercel.app");
+    expect(e.ANCHOR_BASE_URL).toBe("https://x.example/anchor");
+    expect(e.RELAYER_ALLOWED_ORIGINS).toBe("https://x.example");
+  });
+
+  it("uses the site domain on Vercel", () => {
+    const e = hostedEnv({ VERCEL: "1" });
+    expect(e.ANCHOR_HOME_DOMAIN).toBe("www.pinkbunny.app");
+    expect(e.ANCHOR_BASE_URL).toBe("https://www.pinkbunny.app/anchor");
   });
 
   it("rejects a short master secret", () => {

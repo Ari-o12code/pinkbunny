@@ -42,8 +42,8 @@ const csp = (policy: string): Plugin => ({
     ),
 });
 
-// On Vercel the anchor and relayer share the site's production domain.
-const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+// On Vercel the anchor and relayer share the site's public domain.
+const host = process.env.PINKBUNNY_DOMAIN || (process.env.VERCEL ? "www.pinkbunny.app" : undefined);
 if (host) {
   process.env.VITE_ANCHOR_DOMAIN ??= host;
   process.env.VITE_RELAYER_URL ??= `https://${host}/relayer`;

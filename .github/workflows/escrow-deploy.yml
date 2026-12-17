@@ -5,7 +5,7 @@ on:
     inputs:
       site:
         description: Hosted domain that publishes the escrow admin and treasury
-        default: pinkbunny-psi.vercel.app
+        default: www.pinkbunny.app
 permissions:
   contents: read
 jobs:

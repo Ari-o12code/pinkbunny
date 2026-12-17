@@ -17,7 +17,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { ESCROW_FEE_BPS, ESCROW_TIMEOUT_SECS, STELLAR } from "@cashout/core";
 
-const SITE = process.env.SITE?.trim() || "pinkbunny-psi.vercel.app";
+const SITE = process.env.SITE?.trim() || "www.pinkbunny.app";
 const WASM = process.env.WASM ?? "../../contracts/escrow/target/wasm32v1-none/release/cashout_escrow.wasm";
 const server = new rpc.Server(STELLAR.rpc);
 const log = (s: string) => console.log(`[deploy] ${s}`);

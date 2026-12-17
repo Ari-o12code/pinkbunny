@@ -12,7 +12,7 @@ import {
   xlmToUsdcOp,
 } from "@cashout/core";
 
-const SITE = process.env.SITE?.trim() || "pinkbunny-psi.vercel.app";
+const SITE = process.env.SITE?.trim() || "www.pinkbunny.app";
 const AMOUNT = process.env.AMOUNT?.trim() || "2";
 const CURRENCY = process.env.CURRENCY?.trim() || "NGN";
 // Paystack's documented test recipient for NGN: Zenith Bank. The others are format-valid test values.
