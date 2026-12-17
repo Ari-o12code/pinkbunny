@@ -50,7 +50,7 @@ function pickAsset(info: Record<string, unknown> | undefined, toml: AnchorToml):
 
 // Fills our interactive form and checks the withdrawal waits for the user's USDC.
 async function finishOwn(toml: AnchorToml, token: string, url: string, id: string) {
-  const form = new URLSearchParams({ amount: "1", currency: "NGN", payout_account: "0123456789" });
+  const form = new URLSearchParams({ amount: "0.1", currency: "NGN", payout_account: "0123456789" });
   const post = await fetch(url, { method: "POST", body: form, redirect: "manual" });
   if (post.status !== 200) throw new Error(`form ${post.status}`);
   const r = await fetch(`${toml.sep24}/transaction?id=${id}`, { headers: { authorization: `Bearer ${token}` } });
