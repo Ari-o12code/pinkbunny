@@ -3,6 +3,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
 import { MemoryStore, type Withdrawal } from "../src/store.js";
 import { syncPayments, throttled, type PagedRecord, type PaymentPages } from "../src/sync.js";
+import { fakePayer } from "./fakePayer.js";
 
 const dist = Keypair.random().publicKey();
 const user = Keypair.random().publicKey();
@@ -59,12 +60,14 @@ describe("payment catch-up", () => {
     expect(await syncPayments(pages, store, dist)).toBe(0);
   });
 
-  it("marks a short payment as an error", async () => {
+  it("sends a short payment back and keeps the request open", async () => {
     const store = new MemoryStore();
     await store.setCursor("0");
     await store.put(pending("m1"));
-    expect(await syncPayments(fakePages([record("1", "m1", "24.9")]), store, dist)).toBe(1);
-    expect((await store.get("m1"))?.status).toBe("error");
+    const { payer, sent } = fakePayer();
+    await syncPayments(fakePages([record("1", "m1", "24.9")]), store, dist, undefined, payer);
+    expect(sent).toEqual([`${user}:24.9`]);
+    expect((await store.get("m1"))?.status).toBe("pending_user_transfer_start");
   });
 });
 

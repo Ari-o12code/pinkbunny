@@ -2,9 +2,9 @@
 import type { Sql } from "postgres";
 import { createApp } from "./app.js";
 import { networkDeps } from "./deps.js";
-import { pgMeter, pgReplay } from "./pg.js";
+import { pgMeter, pgPending, pgReplay } from "./pg.js";
 
 export function hostedRelayer(sql: Sql, env: Record<string, string | undefined> = process.env) {
   const deps = networkDeps(env, (c) => c.req.header("x-real-ip") ?? "unknown");
-  return createApp({ ...deps, meter: pgMeter(sql), replay: pgReplay(sql) });
+  return createApp({ ...deps, meter: pgMeter(sql), replay: pgReplay(sql), pending: pgPending(sql) });
 }

@@ -7,6 +7,7 @@ import { processPayment } from "../src/payout.js";
 import { toIncoming } from "../src/watch.js";
 import { MemoryStore } from "../src/store.js";
 import { payoutMinor, type Rail } from "../src/rails.js";
+import { fakePayer } from "./fakePayer.js";
 
 const BASE = "https://anchor.test";
 const HOME = "anchor.test";
@@ -248,7 +249,7 @@ describe("SEP-24 withdraw", () => {
     expect(await processPayment(store, dist, { ...pay, amount: "25", memo: w.memo, memoType: "text" })).toBe("ignored");
   });
 
-  it("marks a payment with the wrong amount or sender as an error", async () => {
+  it("sends a wrong payment back to its sender once and leaves the request open", async () => {
     const { app, store } = setup();
     for (const wrong of [{ amount: "24.9" }, { from: Keypair.random().publicKey() }]) {
       const user = Keypair.random();
@@ -260,11 +261,19 @@ describe("SEP-24 withdraw", () => {
         body: new URLSearchParams({ amount: "25", currency: "GHS", payout_account: "0241234567" }).toString(),
       });
       const w = (await store.get(id))!;
-      const p = { txHash: "cd", from: user.publicKey(), to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
-      expect(await processPayment(store, dist, { ...p, amount: "25", memo: w.memo, memoType: "text", ...wrong })).toBe(
-        "mismatch",
-      );
-      expect((await store.get(id))!.status).toBe("error");
+      const { payer: send, sent } = fakePayer();
+      const p = {
+        txHash: `cd${id}`,
+        from: user.publicKey(),
+        to: dist,
+        assetCode: "USDC",
+        assetIssuer: STELLAR.usdcIssuer,
+      };
+      const payment = { ...p, amount: "25", memo: w.memo, memoType: "text", ...wrong };
+      expect(await processPayment(store, dist, payment, undefined, undefined, send)).toBe("refunded");
+      expect(await processPayment(store, dist, payment, undefined, undefined, send)).toBe("ignored");
+      expect(sent).toEqual([`${payment.from}:${payment.amount}`]);
+      expect((await store.get(id))!.status).toBe("pending_user_transfer_start");
     }
   });
 });
@@ -306,31 +315,50 @@ describe("bank payout rail", () => {
     expect((await store.get(id))!.externalTxId).toBe("ref-1");
   });
 
-  it("marks the withdrawal as an error when the rail fails", async () => {
-    const rail: Rail = {
-      banks: async () => [],
-      sandbox: () => false,
-      pay: async () => {
-        throw new Error("down");
-      },
-    };
-    const { app, store } = setup({}, rail);
-    const user = Keypair.random();
-    const token = await login(app, user);
-    const { url, id } = (await (await start(app, token)).json()) as { url: string; id: string };
-    await app.request(url.replace(BASE, ""), {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ amount: "25", currency: "GHS", payout_account: "0241234567" }).toString(),
-    });
-    const w = (await store.get(id))!;
-    const pay = { txHash: "aa", from: user.publicKey(), to: dist, assetCode: "USDC", assetIssuer: STELLAR.usdcIssuer };
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await processPayment(store, dist, { ...pay, amount: "25", memo: w.memo, memoType: "text" }, rail)).toBe(
-      "failed",
-    );
-    quiet.mockRestore();
-    expect((await store.get(id))!.status).toBe("error");
+  it("settles a failed payout by asking the provider, never paying twice", async () => {
+    const cases = [
+      { sent: "unknown", status: "error", result: "held", refunds: 0 },
+      { sent: "sent", status: "completed", result: "completed", refunds: 0 },
+      { sent: "not_sent", status: "refunded", result: "refunded", refunds: 1 },
+    ] as const;
+    for (const c of cases) {
+      let pays = 0;
+      const rail: Rail = {
+        banks: async () => [],
+        sandbox: () => false,
+        pay: async () => {
+          pays++;
+          throw new Error("down");
+        },
+        sent: async () => c.sent,
+      };
+      const { app, store } = setup({}, rail);
+      const user = Keypair.random();
+      const token = await login(app, user);
+      const { url, id } = (await (await start(app, token)).json()) as { url: string; id: string };
+      await app.request(url.replace(BASE, ""), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ amount: "25", currency: "GHS", payout_account: "0241234567" }).toString(),
+      });
+      const w = (await store.get(id))!;
+      const { payer: send, sent: refunds } = fakePayer();
+      const pay = {
+        txHash: "aa",
+        from: user.publicKey(),
+        to: dist,
+        assetCode: "USDC",
+        assetIssuer: STELLAR.usdcIssuer,
+      };
+      const payment = { ...pay, amount: "25", memo: w.memo, memoType: "text" };
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(await processPayment(store, dist, payment, rail, undefined, send)).toBe(c.result);
+      expect(await processPayment(store, dist, payment, rail, undefined, send)).toBe("ignored");
+      quiet.mockRestore();
+      expect(pays).toBe(1);
+      expect(refunds).toEqual(c.refunds ? [`${user.publicKey()}:25`] : []);
+      expect((await store.get(id))!.status).toBe(c.status);
+    }
   });
 });
 

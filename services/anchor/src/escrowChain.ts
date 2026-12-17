@@ -26,6 +26,22 @@ export function rpcEscrow(server: rpc.Server, contract: string, lp: Keypair, pas
       .setTimeout(120)
       .build();
 
+  // Signed by the LP key, which also pays the fee.
+  const invoke = async (fn: string, id: bigint) => {
+    const op = Operation.invokeContractFunction({ contract, function: fn, args: [nativeToScVal(id, { type: "u64" })] });
+    const tx = await server.prepareTransaction(call(await server.getAccount(lp.publicKey()), op));
+    tx.sign(lp);
+    const sent = await server.sendTransaction(tx);
+    if (sent.status === "ERROR") throw new Error(`${fn} was not accepted`);
+    for (let i = 0; i < 15; i++) {
+      await sleep(1500);
+      const r = await server.getTransaction(sent.hash);
+      if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) return sent.hash;
+      if (r.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error(`${fn} failed`);
+    }
+    throw new Error(`${fn} not confirmed`);
+  };
+
   return {
     contract,
     lp: lp.publicKey(),
@@ -65,23 +81,7 @@ export function rpcEscrow(server: rpc.Server, contract: string, lp: Keypair, pas
       } satisfies ChainOrder;
     },
 
-    async markPaid(id) {
-      const op = Operation.invokeContractFunction({
-        contract,
-        function: "mark_paid",
-        args: [nativeToScVal(id, { type: "u64" })],
-      });
-      const tx = await server.prepareTransaction(call(await server.getAccount(lp.publicKey()), op));
-      tx.sign(lp);
-      const sent = await server.sendTransaction(tx);
-      if (sent.status === "ERROR") throw new Error("mark_paid was not accepted");
-      for (let i = 0; i < 15; i++) {
-        await sleep(1500);
-        const r = await server.getTransaction(sent.hash);
-        if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) return sent.hash;
-        if (r.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error("mark_paid failed");
-      }
-      throw new Error("mark_paid not confirmed");
-    },
+    markPaid: (id) => invoke("mark_paid", id),
+    refund: (id) => invoke("refund", id),
   };
 }

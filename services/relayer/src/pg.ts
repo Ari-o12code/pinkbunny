@@ -1,6 +1,7 @@
 // Postgres-backed replay guard and sponsor meter, shared by every serverless instance.
 import type { Sql } from "postgres";
 import { DEFAULT_LIMITS, SponsorPolicyError, sponsorCost, type Meter, type Replay } from "@cashout/core";
+import { MAX_TRIES, type PendingMints } from "./app.js";
 
 export const pgReplay = (sql: Sql): Replay => ({
   async claim(key) {
@@ -19,5 +20,25 @@ export const pgMeter = (sql: Sql, limits = DEFAULT_LIMITS): Meter => ({
     const [r] = await sql<{ result: string }[]>`
       select pinkbunny.sponsor_charge(${clientId}, ${cost}, ${limits.perClientPerHour}, ${limits.dailyBudgetStroops}) as result`;
     if (r?.result !== "ok") throw new SponsorPolicyError(r?.result ?? "meter unavailable");
+  },
+});
+
+export const pgPending = (sql: Sql): PendingMints => ({
+  async add(m) {
+    await sql`insert into pinkbunny.pending_mints (tx_hash, source_domain, recipient)
+      values (${m.txHash}, ${m.sourceDomain}, ${m.recipient}) on conflict do nothing`;
+  },
+  async due(limit) {
+    await sql`delete from pinkbunny.pending_mints where tries >= ${MAX_TRIES} or created_at < now() - interval '2 days'`;
+    const rows = await sql<{ tx_hash: string; source_domain: number; recipient: string }[]>`
+      select tx_hash, source_domain, recipient from pinkbunny.pending_mints
+      order by tries, created_at limit ${limit}`;
+    return rows.map((r) => ({ txHash: r.tx_hash, sourceDomain: r.source_domain, recipient: r.recipient }));
+  },
+  async tried(txHash) {
+    await sql`update pinkbunny.pending_mints set tries = tries + 1 where tx_hash = ${txHash}`;
+  },
+  async done(txHash) {
+    await sql`delete from pinkbunny.pending_mints where tx_hash = ${txHash}`;
   },
 });

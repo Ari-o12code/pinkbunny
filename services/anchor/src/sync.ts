@@ -1,6 +1,6 @@
 // Catches up on payments to the distribution account. Used where a stream can't stay open.
 import type { Horizon } from "@stellar/stellar-sdk";
-import { processPayment } from "./payout.js";
+import { processPayment, type Payer } from "./payout.js";
 import type { Rail } from "./rails.js";
 import type { Store } from "./store.js";
 import { toIncoming, type PaymentRecord } from "./watch.js";
@@ -23,7 +23,14 @@ export function horizonPages(horizon: Horizon.Server, account: string, limit = 2
 }
 
 /** Processes every new payment once. The first run only records where to start. */
-export async function syncPayments(pages: PaymentPages, store: Store, account: string, rail?: Rail, maxPages = 5) {
+export async function syncPayments(
+  pages: PaymentPages,
+  store: Store,
+  account: string,
+  rail?: Rail,
+  send?: Payer,
+  maxPages = 5,
+) {
   let cursor = await store.getCursor();
   if (!cursor) {
     const last = await pages.latest();
@@ -36,7 +43,7 @@ export async function syncPayments(pages: PaymentPages, store: Store, account: s
     if (records.length === 0) break;
     for (const r of records) {
       const p = toIncoming(r);
-      if (p && (await processPayment(store, account, p, rail)) !== "ignored") done++;
+      if (p && (await processPayment(store, account, p, rail, undefined, send)) !== "ignored") done++;
       cursor = r.paging_token;
       await store.setCursor(cursor);
     }

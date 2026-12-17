@@ -55,12 +55,47 @@ export interface RelayerDeps {
   escrow?: { contract: string; lps: string[] }; // P2P escrow calls the sponsor pays for
   /** The user's account with its current sequence, or null if it is not open. */
   loadAccount?(id: string): Promise<Account | null>;
+  pending?: PendingMints;
+}
+
+export interface PendingMint {
+  txHash: string;
+  sourceDomain: number;
+  recipient: string;
+}
+
+/** Burns the relayer still has to mint, so a closed tab doesn't strand them. */
+export interface PendingMints {
+  add(m: PendingMint): Promise<void>;
+  due(limit: number): Promise<PendingMint[]>;
+  tried(txHash: string): Promise<void>;
+  done(txHash: string): Promise<void>;
+}
+
+export function memoryPending(): PendingMints {
+  const rows = new Map<string, PendingMint & { tries: number }>();
+  return {
+    async add(m) {
+      if (!rows.has(m.txHash)) rows.set(m.txHash, { ...m, tries: 0 });
+    },
+    async due(limit) {
+      return [...rows.values()].sort((a, b) => a.tries - b.tries).slice(0, limit);
+    },
+    async tried(txHash) {
+      const r = rows.get(txHash);
+      if (r && ++r.tries >= MAX_TRIES) rows.delete(txHash);
+    },
+    async done(txHash) {
+      rows.delete(txHash);
+    },
+  };
 }
 
 const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const EVM_HASH = /^0x[0-9a-fA-F]{64}$/;
 const PAYMENT_BASE_FEE = "1000"; // stroops per operation, inner payment plus the bump
 const MAX_PAYMENT_FEE = 200_000;
+export const MAX_TRIES = 30;
 const validHash = (domain: number, h: string) => (domain === DOMAIN.solana ? SOLANA_SIG : EVM_HASH).test(h);
 
 export function createApp(d: RelayerDeps) {
@@ -270,6 +305,52 @@ export function createApp(d: RelayerDeps) {
     }
   });
 
+  type MintResult =
+    | { status: 202; body: { status: "pending" } }
+    | { status: 200; body: { status: "submitted"; hash: string; amount: string } }
+    | { status: 400 | 409 | 422 | 429 | 502; body: { error: string; problems?: string[] } };
+
+  const mint = async (m: PendingMint, client: string): Promise<MintResult> => {
+    let att: IrisMessage | null;
+    try {
+      att = await d.getAttestation(m.sourceDomain, m.txHash);
+    } catch {
+      return { status: 502, body: { error: "attestation service unavailable" } };
+    }
+    if (!att) return { status: 202, body: { status: "pending" } };
+
+    let check: ReturnType<typeof checkAttestedMessage>;
+    try {
+      check = checkAttestedMessage(att.message, { recipient: m.recipient, sourceDomain: m.sourceDomain, maxAmount });
+    } catch {
+      return { status: 422, body: { error: "unreadable message" } };
+    }
+    if (!check.ok) return { status: 422, body: { error: "message refused", problems: check.problems } };
+    if (check.parsed.burn.amount < minAmount) return { status: 422, body: { error: "amount under minimum" } };
+    if (!(await replay.claim(check.key))) return { status: 409, body: { error: "already relayed" } };
+
+    try {
+      const tx = new TransactionBuilder(await d.loadSponsor(), { fee: "100", networkPassphrase: passphrase })
+        .addOperation(mintAndForwardOp(att.message, att.attestation))
+        .setTimeout(120)
+        .build();
+      const prepared = await d.prepare(tx);
+      checkSponsoredInvoke(prepared);
+      await meter.charge(client, "invoke", Number(prepared.fee));
+      prepared.sign(d.sponsor);
+      const hash = await d.sendInvoke(prepared);
+      return { status: 200, body: { status: "submitted", hash, amount: check.netAmount.toString() } };
+    } catch (e) {
+      await replay.release(check.key);
+      if (e instanceof SponsorPolicyError) {
+        const limited = e.message === "rate limited" || e.message === "daily budget spent";
+        return { status: limited ? 429 : 400, body: { error: e.message } };
+      }
+      logged("mint submit", e);
+      return { status: 502, body: { error: "mint submission failed" } };
+    }
+  };
+
   // Mint: the relayer reads the attested message from Circle itself and checks it before paying.
   app.post("/v1/mints", async (c) => {
     if (!lookups.allow(d.clientId(c))) return bad(c, "too many requests", 429);
@@ -281,41 +362,26 @@ export function createApp(d: RelayerDeps) {
     if (!validHash(sourceDomain, txHash)) return bad(c, "invalid tx_hash");
     if (!StrKey.isValidEd25519PublicKey(recipient)) return bad(c, "invalid recipient");
 
-    let att: IrisMessage | null;
-    try {
-      att = await d.getAttestation(sourceDomain, txHash);
-    } catch {
-      return bad(c, "attestation service unavailable", 502);
-    }
-    if (!att) return c.json({ status: "pending" }, 202);
+    const m = { sourceDomain, txHash, recipient };
+    const r = await mint(m, d.clientId(c));
+    if (r.status === 202 || r.status === 502) await d.pending?.add(m).catch((e) => logged("pending add", e));
+    if (r.status === 200 || r.status === 409) await d.pending?.done(txHash).catch((e) => logged("pending done", e));
+    return c.json(r.body, r.status);
+  });
 
-    let check: ReturnType<typeof checkAttestedMessage>;
-    try {
-      check = checkAttestedMessage(att.message, { recipient, sourceDomain, maxAmount });
-    } catch {
-      return bad(c, "unreadable message", 422);
+  // Retries burns whose mint never landed. Anyone may call it: it only finishes work already on record.
+  let swept = 0;
+  app.post("/v1/mints/sweep", async (c) => {
+    if (!d.pending) return c.json({ ok: true, tried: 0 });
+    if (Date.now() - swept < 60_000) return c.json({ ok: true, tried: 0 });
+    swept = Date.now();
+    const due = await d.pending.due(10);
+    for (const m of due) {
+      const r = await mint(m, "sweep");
+      if (r.status === 200 || r.status === 409 || r.status === 422) await d.pending.done(m.txHash);
+      else await d.pending.tried(m.txHash);
     }
-    if (!check.ok) return c.json({ error: "message refused", problems: check.problems }, 422);
-    if (check.parsed.burn.amount < minAmount) return bad(c, "amount under minimum", 422);
-    if (!(await replay.claim(check.key))) return bad(c, "already relayed", 409);
-
-    try {
-      const tx = new TransactionBuilder(await d.loadSponsor(), { fee: "100", networkPassphrase: passphrase })
-        .addOperation(mintAndForwardOp(att.message, att.attestation))
-        .setTimeout(120)
-        .build();
-      const prepared = await d.prepare(tx);
-      checkSponsoredInvoke(prepared);
-      await meter.charge(d.clientId(c), "invoke", Number(prepared.fee));
-      prepared.sign(d.sponsor);
-      const hash = await d.sendInvoke(prepared);
-      return c.json({ status: "submitted", hash, amount: check.netAmount.toString() });
-    } catch (e) {
-      await replay.release(check.key);
-      if (e instanceof SponsorPolicyError) return policyError(c, e);
-      logged("mint submit", e);
-      return bad(c, "mint submission failed", 502);
-    }
+    return c.json({ ok: true, tried: due.length });
   });
 
   return app;

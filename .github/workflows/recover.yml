@@ -1,0 +1,19 @@
+name: recover
+# Finishes stuck transfers when nobody is using the site: retries late mints, settles failed payouts, refunds.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Recover
+        run: |
+          for path in anchor/recover relayer/v1/mints/sweep; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST --max-time 60 "https://www.pinkbunny.app/$path")
+            echo "$path $code"
+            case "$code" in 2*|429) ;; *) exit 1 ;; esac
+          done

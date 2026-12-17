@@ -19,6 +19,8 @@ export interface EscrowChain {
   openedOrder(txHash: string): Promise<bigint | "pending" | null>;
   order(id: bigint): Promise<ChainOrder | null>;
   markPaid(id: bigint): Promise<string>;
+  /** Sends a Locked order past its deadline back to the user. Anyone may call it on chain. */
+  refund?(id: bigint): Promise<string>;
 }
 
 // The LP pays only when the order has this long left, so mark_paid lands before a refund opens.

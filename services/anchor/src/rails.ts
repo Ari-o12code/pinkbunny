@@ -16,6 +16,8 @@ export interface Rail {
   sandbox(currency: string): boolean;
   /** Sends the payout and returns the provider's reference. */
   pay(w: Withdrawal): Promise<string>;
+  /** Whether a payout for w left the provider, read back after an error. Unknown keeps the USDC held. */
+  sent?(w: Withdrawal): Promise<"sent" | "not_sent" | "unknown">;
   /** True when the provider balance for this currency is too low to take new payouts. */
   low?(currency: string): Promise<boolean>;
 }
@@ -27,6 +29,7 @@ export const simulatedRail: Rail = {
   banks: async () => [],
   sandbox: () => false,
   pay: async () => `SIMULATED-${randomBytes(6).toString("hex")}`,
+  sent: async () => "not_sent",
 };
 
 const PAYSTACK = "https://api.paystack.co";
@@ -116,6 +119,15 @@ export function paystackRail(
       return banks;
     },
     sandbox: (currency) => currency === "NGN",
+    sent: async (w) => {
+      if (w.currency !== "NGN") return "not_sent";
+      try {
+        const t = await call<{ status: string }>(`/transfer/verify/${reference(w)}`);
+        return ["failed", "reversed", "abandoned", "rejected"].includes(t.status) ? "not_sent" : "sent";
+      } catch (e) {
+        return /not found/i.test((e as Error).message) ? "not_sent" : "unknown";
+      }
+    },
     pay: async (w) => {
       if (w.currency !== "NGN") return fallback.pay(w);
       if (!w.bankCode || !w.payoutAccount || !w.amountIn) throw new Error("missing bank details");

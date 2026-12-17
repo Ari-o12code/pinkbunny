@@ -51,7 +51,7 @@ export function networkDeps(env: Env, clientId: RelayerDeps["clientId"]): Omit<R
         if (got?.status === rpc.Api.GetTransactionStatus.SUCCESS) return r.hash;
         if (got?.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error(`invoke failed on chain: ${r.hash}`);
       }
-      return r.hash;
+      throw new Error(`invoke not confirmed: ${r.hash}`);
     },
     getAttestation: async (domain, txHash) => {
       const r = await fetch(`${IRIS_SANDBOX}/v2/messages/${domain}?transactionHash=${encodeURIComponent(txHash)}`, {

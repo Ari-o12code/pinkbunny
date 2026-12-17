@@ -22,7 +22,7 @@ import {
   toHex,
   type IrisMessage,
 } from "@cashout/core";
-import { createApp, type RelayerDeps } from "../src/app.js";
+import { createApp, memoryPending, type RelayerDeps } from "../src/app.js";
 
 const sponsor = Keypair.random();
 const fwd = contractToBytes32(STELLAR.cctpForwarder);
@@ -202,6 +202,18 @@ describe("mints", () => {
     expect((await post(app, "/v1/mints", body)).status).toBe(502);
     fail = false;
     expect((await post(app, "/v1/mints", body)).status).toBe(200);
+  });
+
+  it("keeps a late mint and finishes it from the sweep once", async () => {
+    let ready = false;
+    const pending = memoryPending();
+    const { app, sent } = setup({ pending, getAttestation: async () => (ready ? att(message(user)) : null) });
+    const body = { source_domain: DOMAIN.solana, tx_hash: SOL_SIG, recipient: user };
+    expect((await post(app, "/v1/mints", body)).status).toBe(202);
+    ready = true;
+    expect(await (await post(app, "/v1/mints/sweep", {})).json()).toMatchObject({ tried: 1 });
+    expect(sent).toHaveLength(1);
+    expect(await pending.due(10)).toHaveLength(0);
   });
 
   it("refuses a prepared call whose fee is over the cap", async () => {

@@ -42,6 +42,8 @@ export interface AnchorDeps {
   now?: () => number;
   /** Catches up on incoming payments before a status read. Hosted runs have no stream. */
   sync?: () => Promise<void>;
+  /** Finishes or refunds transfers that stopped partway. Throttled by the caller. */
+  recover?: () => Promise<unknown>;
   rail?: Rail;
   /** The P2P escrow and its LP, when the route is open. */
   p2p?: EscrowChain;
@@ -545,6 +547,13 @@ ${
       console.error(`p2p read ${w.id} failed: ${(e as Error).message}`);
       return c.json(p2pView(w));
     }
+  });
+
+  // Called on a schedule. It only finishes work already on record, so it needs no caller identity.
+  app.post("/recover", async (c) => {
+    await catchUp();
+    await deps.recover?.().catch((e: Error) => console.error(`recover failed: ${e.message}`));
+    return c.json({ ok: true });
   });
 
   app.get("/sep24/status/:id", async (c) => {
