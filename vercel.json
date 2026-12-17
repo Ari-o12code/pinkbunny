@@ -5,14 +5,14 @@
   "buildCommand": "npx --yes pnpm@12.29.0 --filter @cashout/web build && npx --yes pnpm@12.29.0 --filter @cashout/vercel build",
   "redirects": [
     {
-      "source": "/:path((?!anchor/paystack/approve$).*)",
+      "source": "/:path*",
       "has": [
         {
           "type": "host",
           "value": "pinkbunny-psi.vercel.app"
         }
       ],
-      "destination": "https://www.pinkbunny.app/:path",
+      "destination": "https://www.pinkbunny.app/:path*",
       "permanent": true
     }
   ]
