@@ -27,6 +27,12 @@ export async function deviceSigner(store: KeyStore, subtle: SubtleCrypto = crypt
   };
 }
 
+/** The device account, or undefined when this device has none yet. Never creates a key. */
+export async function devicePublicKey(store: KeyStore, subtle: SubtleCrypto = crypto.subtle) {
+  const pair = await store.get();
+  return pair && StrKey.encodeEd25519PublicKey(new Uint8Array(await subtle.exportKey("raw", pair.publicKey)));
+}
+
 /** Keeps the key pair in IndexedDB. CryptoKeys stay non-extractable when stored. */
 export function indexedDbStore(db = "pinkbunny", key = "stellar"): KeyStore {
   const open = () =>

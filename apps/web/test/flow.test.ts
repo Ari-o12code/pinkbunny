@@ -185,6 +185,35 @@ describe("cash-out flow", () => {
     expect(calls.at(-1)).toBe("pay:GDEVICE:25.0000000:m1");
   });
 
+  it("sends only what the account still needs, and checks the wallet for that much", async () => {
+    const { d, calls, ledger } = deps([READY, { status: "completed" }]);
+    ledger.held = 20;
+    const from = d.sourceWallet;
+    d.sourceWallet = async (chain) => ({
+      ...(await from(chain)),
+      shortfall: async (a) => (a > 5_000_000n ? "Add USDC" : null),
+    });
+    await runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, progress().on);
+    expect(calls.filter((c) => c.startsWith("burn"))).toEqual(["burn:5000000:GDEVICE"]);
+    expect(calls.at(-1)).toBe("pay:GDEVICE:25.0000000:m1");
+  });
+
+  it("remembers a burn until its USDC arrives", async () => {
+    const { d, ledger } = deps([READY, { status: "completed" }]);
+    const log: string[] = [];
+    d.burns = {
+      save: (b) => log.push(`save:${b.chain}:${b.tx}:${b.account}`),
+      load: () => undefined,
+      clear: (tx) => log.push(`clear:${tx}:${ledger.arriveAt}`),
+    };
+    const mint = d.requestMint;
+    d.requestMint = async (q) => (log.push("mint"), mint(q));
+    await runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, progress().on);
+    expect(log[0]).toBe("save:solana:0xburn:GDEVICE");
+    expect(log[1]).toBe("mint");
+    expect(log[2]).toMatch(/^clear:0xburn:\d+$/);
+  });
+
   it("stops without paying when the USDC never shows", async () => {
     const { d, calls, ledger } = deps([READY, { status: "completed" }]);
     ledger.delayMs = Infinity;

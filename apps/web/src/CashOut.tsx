@@ -78,6 +78,8 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const [p2p, setP2p] = useState<P2pOptions | null>(null);
   // undefined while Circle's fees load, null when they could not be read.
   const [fees, setFees] = useState<BridgeFees | null>();
+  // USDC left on this device's account by an earlier cash-out, or "resuming" while a burn finishes.
+  const [waiting, setWaiting] = useState<number | "resuming">(0);
   const arrived = useRef<(() => void) | null>(null);
   const askedP2p = useRef(false);
   const route = ROUTES.find((r) => r.id === routeId)!;
@@ -91,6 +93,12 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   useEffect(() => {
     import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
   }, []);
+  useEffect(() => {
+    if (preset.lock) return;
+    import("./services/waiting")
+      .then((w) => w.waitingUsdc(() => setWaiting("resuming")))
+      .then(setWaiting, () => setWaiting(0));
+  }, [preset.lock]);
   const banks = typeof p2p === "object" && p2p ? p2p.banks : [];
   const p2pOpen = typeof p2p === "object" && !!p2p?.open;
 
@@ -262,6 +270,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             if (valid) setStep("review");
           }}
         >
+          <Waiting held={waiting} />
           <fieldset>
             <legend>Send from</legend>
             <div className="chips">
@@ -535,6 +544,17 @@ function Receipt({ txs, simulated, currency }: { txs: Run["txs"]; simulated: boo
           Testnet {currency} payouts are simulated, so your USDC went to PinkBunny and no {currency} was sent.
         </small>
       )}
+    </p>
+  );
+}
+
+export function Waiting({ held }: { held: number | "resuming" }) {
+  if (held === "resuming") return <p className="waiting">Finishing your last transfer…</p>;
+  if (held <= 0) return null;
+  return (
+    <p className="waiting">
+      You have {Math.floor(held * 1e4) / 1e4} USDC waiting on your PinkBunny account. It's used first when you send from
+      Solana, Base or Ethereum.
     </p>
   );
 }

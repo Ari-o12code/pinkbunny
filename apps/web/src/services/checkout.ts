@@ -15,7 +15,7 @@ export interface CheckoutDeps {
     source_domain: number;
     tx_hash: string;
     recipient: string;
-  }): Promise<{ hash: string; amount: string }>;
+  }): Promise<{ hash: string; amount: string } | null>;
   payFromWallet(s: TxSigner, p: Payout): Promise<string>;
   bridgeFees(): Promise<BridgeFees | null>;
   acceptsUsdc(account: string): Promise<boolean>;
@@ -73,5 +73,6 @@ export async function runCheckout(
     tx_hash: burnTx,
     recipient: q.merchant,
   });
+  if (!minted) throw new UserError("This payment was already sent.");
   return { hash: minted.hash, received: units6ToString(BigInt(minted.amount)) };
 }

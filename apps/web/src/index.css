@@ -328,6 +328,13 @@ button.link {
 button.link:hover {
   background: none;
 }
+.waiting {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--pink-100);
+  font-size: 14px;
+}
 .receipt {
   margin: 12px 0 0;
   font-size: 14px;

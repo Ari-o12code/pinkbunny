@@ -3,7 +3,9 @@ import type { TxSigner } from "@cashout/core/src/anchor";
 import { units6ToString, usdcToUnits6 } from "@cashout/core/src/amount";
 import { DOMAIN } from "@cashout/core/src/constants";
 import { STANDARD_PLAN, confirmPlan, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
+import { SERVER_MIN } from "@cashout/core/src/limits";
 import { UserError } from "../userError";
+import type { BurnStore } from "./pendingBurn";
 import type { Payout } from "./memo";
 import type { P2pRun, Withdrawal } from "./anchor";
 import type { EscrowRequest, P2pStatus } from "@cashout/core/src/p2pClient";
@@ -30,6 +32,7 @@ export interface FlowDeps {
     account: string;
     mobile: boolean;
   }): Promise<Withdrawal>;
+  /** Resolves once minted. A burn minted before resolves too. */
   requestMint(q: { source_domain: number; tx_hash: string; recipient: string }): Promise<unknown>;
   /** Circle's current fast fees, or null when they cannot be read. */
   bridgeFees(): Promise<BridgeFees | null>;
@@ -49,6 +52,8 @@ export interface FlowDeps {
   stellarShortfall?(s: TxSigner, amount: string): Promise<string | null>;
   /** USDC held on a Stellar account. */
   usdcHeld(account: string): Promise<number>;
+  /** Remembers a burn until it is minted, so a closed tab can finish it. */
+  burns?: BurnStore;
   now(): number;
   sleep(ms: number): Promise<void>;
 }
@@ -140,11 +145,14 @@ async function connect(q: CashOut, deps: FlowDeps, on: Progress) {
   const bridge = q.chain.kind === "bridge";
   const source = bridge ? await deps.sourceWallet(q.chain.id) : undefined;
   const own = bridge ? undefined : await deps.stellarWallet();
-  const short = source
-    ? await source.shortfall?.(toUnits6(q.amount)).catch(() => null)
-    : await deps.stellarShortfall?.(own!, q.amount).catch(() => null);
-  if (short) throw new UserError(short);
   const signer = own ?? (await deps.deviceSigner());
+  let short: string | null | undefined;
+  if (source) {
+    const plan = q.plan ?? STANDARD_PLAN;
+    const send = burnFor(await heldUnits(deps, signer.publicKey()), toUnits6(netOf(q)), plan.maxFee);
+    if (send > 0n) short = await source.shortfall?.(send).catch(() => null);
+  } else short = await deps.stellarShortfall?.(own!, q.amount).catch(() => null);
+  if (short) throw new UserError(short);
   if (bridge) {
     on.stage("account");
     await deps.openAccount(signer);
@@ -194,20 +202,46 @@ async function bridgeIn(
   on.stage("send");
   const account = signer.publicKey();
   const want = toUnits6(net);
-  if ((await heldUnits(deps, account)) >= want) {
+  const held = await heldUnits(deps, account);
+  const gross = burnFor(held, want, planned.maxFee);
+  if (gross === 0n) {
     on.note("Using the USDC already on your PinkBunny account");
     on.held?.();
     return;
   }
-  const gross = want + planned.maxFee;
+  if (held > 0n) on.note("Using the USDC already on your PinkBunny account, and sending the rest");
   const plan = await burnPlan(deps, chain, gross, planned);
   const burnTx = await source.burn(gross, account, plan);
+  deps.burns?.save({ chain, tx: burnTx, account, at: deps.now() });
   on.tx?.(chain, burnTx);
   on.stage("bridge");
   on.bridged?.(plan.fast);
   on.note(bridgeNote(plan, chain));
   await deps.requestMint({ source_domain: SOURCE_DOMAIN[chain], tx_hash: burnTx, recipient: account });
   await arrival(deps, account, want);
+  deps.burns?.clear(burnTx);
+}
+
+const MIN_BURN = usdcToUnits6(String(SERVER_MIN));
+
+/**
+ * What to burn so `want` is on Stellar, counting USDC already there: the gap, at least the relayer's
+ * minimum, plus Circle's fee. 0 when nothing needs sending.
+ */
+export function burnFor(held: bigint, want: bigint, maxFee: bigint): bigint {
+  if (held >= want) return 0n;
+  const gap = want - held;
+  const floor = want < MIN_BURN ? want : MIN_BURN;
+  return (gap < floor ? floor : gap) + maxFee;
+}
+
+/** Finishes a burn that a closed tab left unminted. Returns its account once minted. */
+export async function resumeBurn(deps: Pick<FlowDeps, "burns" | "requestMint">): Promise<string | undefined> {
+  const b = deps.burns?.load();
+  if (!b) return undefined;
+  await deps.requestMint({ source_domain: SOURCE_DOMAIN[b.chain], tx_hash: b.tx, recipient: b.account });
+  deps.burns?.clear(b.tx);
+  return b.account;
 }
 
 const heldUnits = async (deps: FlowDeps, account: string) =>

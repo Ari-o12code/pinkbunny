@@ -7,13 +7,14 @@ import { RELAYER_URL } from "./config";
 const EVM_CHAIN: Record<string, EvmChain> = { base: "baseSepolia", ethereum: "ethereumSepolia" };
 
 export async function liveDeps(): Promise<FlowDeps> {
-  const [anchor, device, relayer, pay, freighter, p2p] = await Promise.all([
+  const [anchor, device, relayer, pay, freighter, p2p, burns] = await Promise.all([
     import("./anchor"),
     import("./deviceKey"),
     import("./relayer"),
     import("./stellarPay"),
     import("../wallets/freighter"),
     import("@cashout/core/src/p2pClient"),
+    import("./pendingBurn"),
   ]);
   return {
     async sourceWallet(chain) {
@@ -38,6 +39,7 @@ export async function liveDeps(): Promise<FlowDeps> {
     holdUsdc: (s, amount) => pay.holdUsdc(s, amount),
     stellarShortfall: (s, amount) => pay.stellarShortfall(s.publicKey(), amount),
     usdcHeld: (a) => pay.usdcBalance(a),
+    burns: burns.localBurnStore(),
     now: Date.now,
     sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
   };

@@ -48,6 +48,18 @@ describe("checkout", () => {
     expect(r).toEqual({ hash: "a".repeat(64), received: "4.990000" });
   });
 
+  it("says so plainly when this burn was minted before", async () => {
+    const { deps } = fakeDeps();
+    deps.requestMint = async () => null;
+    await expect(
+      runCheckout(
+        { chain: { id: "base", kind: "bridge" }, merchant: MERCHANT, amount: "5", reference: "order-1" },
+        deps,
+        on([]),
+      ),
+    ).rejects.toThrow("This payment was already sent.");
+  });
+
   it("adds Circle's fast fee so the merchant still gets the full price", async () => {
     const { deps, calls } = fakeDeps(true, { allowance: 1000, fast: { 6: 130 } });
     await runCheckout(

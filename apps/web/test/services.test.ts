@@ -91,8 +91,14 @@ describe("relayer client", () => {
       { source_domain: 5, tx_hash: "x", recipient: signer.publicKey() },
       { fetch: f, waitMs: 1 },
     );
-    expect(r.hash).toBe("abc");
+    expect(r?.hash).toBe("abc");
     expect(n).toBe(3);
+    const done = (async () => json({ error: "already relayed" }, 409)) as typeof fetch;
+    expect(await requestMint({ source_domain: 5, tx_hash: "x", recipient: "G" }, { fetch: done })).toBeNull();
+    const clash = (async () => json({ error: "something else" }, 409)) as typeof fetch;
+    await expect(requestMint({ source_domain: 5, tx_hash: "x", recipient: "G" }, { fetch: clash })).rejects.toThrow(
+      "something else",
+    );
     const refused = (async () => json({ error: "wrong recipient" }, 422)) as typeof fetch;
     await expect(requestMint({ source_domain: 5, tx_hash: "x", recipient: "G" }, { fetch: refused })).rejects.toThrow(
       "wrong recipient",

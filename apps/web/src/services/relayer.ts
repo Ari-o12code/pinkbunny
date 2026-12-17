@@ -68,11 +68,16 @@ export interface MintRequest {
   recipient: string;
 }
 
-/** Asks the relayer to mint on Stellar once Circle attests the burn. Waits while the attestation is pending. */
+export const ALREADY_MINTED = "already relayed";
+
+/**
+ * Asks the relayer to mint on Stellar once Circle attests the burn. Waits while the attestation is pending.
+ * Returns null when this burn was minted before.
+ */
 export async function requestMint(
   q: MintRequest,
   opts: { base?: string; fetch?: Fetch; tries?: number; waitMs?: number; onWait?: () => void } = {},
-): Promise<{ hash: string; amount: string }> {
+): Promise<{ hash: string; amount: string } | null> {
   const { base = RELAYER_URL, fetch: f = fetch, tries = 60, waitMs = 10_000 } = opts;
   for (let i = 0; i < tries; i++) {
     const r = await post(f, `${base}/v1/mints`, q);
@@ -81,7 +86,11 @@ export async function requestMint(
       await new Promise((ok) => setTimeout(ok, waitMs));
       continue;
     }
-    if (!r.ok) throw new RelayerError(await reason(r), r.status);
+    if (!r.ok) {
+      const why = await reason(r);
+      if (r.status === 409 && why === ALREADY_MINTED) return null;
+      throw new RelayerError(why, r.status);
+    }
     return (await r.json()) as { hash: string; amount: string };
   }
   throw new RelayerError("Circle has not confirmed the transfer yet");
