@@ -80,6 +80,7 @@ export function paystackRail(
       method: body ? "POST" : "GET",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(15_000),
     });
     const j = (await r.json().catch(() => ({}))) as { status?: boolean; message?: string; data?: T };
     if (!r.ok || !j.status || j.data === undefined)

@@ -34,7 +34,7 @@ writeFileSync(
     runtime: "nodejs24.x",
     handler: "index.mjs",
     launcherType: "Nodejs",
-    maxDuration: 30,
+    maxDuration: 60,
     regions: ["lhr1"],
   }),
 );

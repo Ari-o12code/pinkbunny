@@ -39,7 +39,9 @@ export function networkDeps(env: Env, clientId: RelayerDeps["clientId"]): Omit<R
       return r.hash;
     },
     getAttestation: async (domain, txHash) => {
-      const r = await fetch(`${IRIS_SANDBOX}/v2/messages/${domain}?transactionHash=${encodeURIComponent(txHash)}`);
+      const r = await fetch(`${IRIS_SANDBOX}/v2/messages/${domain}?transactionHash=${encodeURIComponent(txHash)}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
       if (r.status === 404) return null;
       if (!r.ok) throw new Error(`iris ${r.status}`);
       const m = ((await r.json()) as { messages?: IrisMessage[] }).messages?.[0];
