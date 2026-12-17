@@ -5,7 +5,7 @@ import { Illustration } from "./Illustration";
 
 const STEPS = [
   "Send USDC on Solana, Base, Ethereum or Stellar, or XLM on Stellar.",
-  "It settles on Stellar in under a minute. We cover the network fees.",
+  "It settles on Stellar in under a minute. We cover fees on Stellar.",
   "Cash lands in your bank or mobile money account.",
 ];
 
