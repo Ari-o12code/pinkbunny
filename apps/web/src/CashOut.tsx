@@ -68,7 +68,8 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const [run, setRun] = useState<Run | null>(null);
   const [bankCode, setBankCode] = useState("");
   const [p2p, setP2p] = useState<P2pOptions | null>(null);
-  const [fees, setFees] = useState<BridgeFees | null>(null);
+  // undefined while Circle's fees load, null when they could not be read.
+  const [fees, setFees] = useState<BridgeFees | null>();
   const arrived = useRef<(() => void) | null>(null);
   const askedP2p = useRef(false);
   const route = ROUTES.find((r) => r.id === routeId)!;
@@ -88,7 +89,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const q = useMemo(() => {
     const units = parseUsdc(amount) ?? 0n;
     const domain = SOURCE_DOMAIN[chain.id];
-    const plan = chain.kind === "bridge" ? planBridge(fees, domain, units) : STANDARD_PLAN;
+    const plan = chain.kind === "bridge" ? planBridge(fees ?? null, domain, units) : STANDARD_PLAN;
     const net = units > plan.maxFee ? units - plan.maxFee : 0n;
     const fee = plan.maxFee + (route.externalFee ? 0n : feeFor(net, FEE_BPS));
     const full = route.externalFee ? Number(net) / 1e6 : amountOutMinor(units6ToString(net), route.currency) / 100;
@@ -103,6 +104,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       capped,
       receive: capped ? route.testCap! : full,
       chain: chain.kind === "bridge" ? chain.id : undefined,
+      loading: chain.kind === "bridge" && fees === undefined,
     };
   }, [amount, route, chain, fees]);
   const amountErr = amountError(amount);
@@ -320,7 +322,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             </label>
           )}
           <Quote q={q} route={route} />
-          <button disabled={!valid}>Continue</button>
+          <button disabled={!valid || q.loading}>Continue</button>
         </form>
       )}
 
@@ -412,9 +414,11 @@ type Q = {
   receive: number;
   capped: boolean;
   chain?: string;
+  loading: boolean;
 };
 
 const feeText = (q: Q, route: Route) => {
+  if (q.loading) return "Checking Circle's transfer fee…";
   const circle = q.plan.fast ? `Circle's ${q.fastPct}% fast-transfer fee` : "";
   if (route.externalFee)
     return circle ? `${formatUsdc(q.fee)} USDC for ${circle}, plus the anchor's fee` : "Set by the Stellar test anchor";
@@ -423,11 +427,12 @@ const feeText = (q: Q, route: Route) => {
 
 function Quote({ q, route }: { q: Q; route: Route }) {
   const cur = route.currency;
-  const arrives = !q.chain
-    ? ""
-    : q.plan.fast
-      ? ` Reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`
-      : ` Fast transfer is unavailable right now, so this uses a standard transfer and reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`;
+  const arrives =
+    !q.chain || q.loading
+      ? ""
+      : q.plan.fast
+        ? ` Reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`
+        : ` Fast transfer is unavailable right now, so this uses a standard transfer and reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`;
   const note = route.externalFee
     ? "Before the Stellar test anchor's own fee."
     : q.capped

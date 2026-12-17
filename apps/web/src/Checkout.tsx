@@ -34,7 +34,7 @@ const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e: CheckoutEvent) => void }) {
   const [chainId, setChainId] = useState(CHAINS.some((c) => c.id === order?.chainId) ? order!.chainId! : CHAINS[0].id);
   const [run, setRun] = useState<Run | null>(null);
-  const [fees, setFees] = useState<BridgeFees | null>(null);
+  const [fees, setFees] = useState<BridgeFees | null>();
   const chain = CHAINS.find((c) => c.id === chainId)!;
   useEffect(() => {
     import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
@@ -76,7 +76,8 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
   }
 
   const price = parseUsdc(order.amount) ?? 0n;
-  const burn = chain.kind === "bridge" && price > 0n ? checkoutBurn(fees, chain.id, price) : null;
+  const loading = chain.kind === "bridge" && fees === undefined;
+  const burn = chain.kind === "bridge" && price > 0n && !loading ? checkoutBurn(fees ?? null, chain.id, price) : null;
   const transferFee = burn ? burn.gross - price : 0n;
 
   if (!run)
@@ -127,7 +128,9 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
           )}
         </dl>
         {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
-        <button onClick={pay}>Pay with {chain.wallet}</button>
+        <button onClick={pay} disabled={loading}>
+          Pay with {chain.wallet}
+        </button>
       </div>
     );
 
