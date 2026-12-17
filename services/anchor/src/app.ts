@@ -6,7 +6,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
-import { TEST_PAYOUT_CAP, TEST_RATES, feeString } from "@cashout/core/src/testRates";
+import { RATES_AS_OF, TEST_PAYOUT_CAP, TEST_RATES, amountOutMinor, feeString } from "@cashout/core/src/testRates";
 import {
   approvesTransfers,
   FEE_BPS,
@@ -339,6 +339,14 @@ ${
 <button type="submit">Continue</button></form>`;
   };
 
+  const money = (minor: number) => (minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
+  const quote = (amount: string, cur: string) => {
+    const out = payoutMinor(amount, cur);
+    const full = amountOutMinor(amount, cur);
+    const cap = out < full ? `<br>Test payouts send at most ${TEST_PAYOUT_CAP.NGN} NGN.` : "";
+    return `<p>You send ${esc(amount)} USDC. Fee ${feeString(amount).replace(/0+$/, "").replace(/\.$/, "")} USDC (${FEE_BPS / 100}%).<br>You receive <strong>${money(out)} ${esc(cur)}</strong> at the reference rate 1 USDC = ${TEST_RATES[cur]} ${esc(cur)} (${RATES_AS_OF}).${cap}</p>`;
+  };
+
   app.get("/sep24/webapp/:id", async (c) => {
     const v = await interactive(c);
     if (!v) return page(c, "Link expired", "<p>Start the withdrawal again from your wallet.</p>", 403);
@@ -375,7 +383,11 @@ ${
       bankCode: values.currency === "NGN" && banks.length ? values.bank_code : undefined,
       interactiveTokenHash: "", // single use
     });
-    return page(c, "Almost done", "<p>Return to your wallet to send the USDC.</p>");
+    return page(
+      c,
+      "Almost done",
+      `${quote(values.amount, values.currency)}<p>Return to your wallet to send the USDC.</p>`,
+    );
   });
 
   // Paystack's Transfer approvals URL: 200 approves, 400 rejects.

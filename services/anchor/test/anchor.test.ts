@@ -203,7 +203,11 @@ describe("SEP-24 withdraw", () => {
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
 
-    expect((await post({ amount: "25", currency: "NGN", payout_account: "0123 456 789" })).status).toBe(200);
+    const ok = await post({ amount: "25", currency: "NGN", payout_account: "0123 456 789" });
+    expect(ok.status).toBe(200);
+    const done = await ok.text();
+    expect(done).toContain("Fee 0.125 USDC (0.5%)");
+    expect(done).toContain("You receive <strong>50.00 NGN</strong>");
     expect((await post({ amount: "25", currency: "NGN", payout_account: "0123456789" })).status).toBe(403);
 
     const view = await app.request(`/sep24/transaction?id=${id}`, { headers: auth(token) });
@@ -231,9 +235,9 @@ describe("SEP-24 withdraw", () => {
     expect(await processPayment(store, dist, { ...pay, amount: "25.0000000", memo: w.memo, memoType: "text" })).toBe(
       "completed",
     );
-    const done = (await store.get(id))!;
-    expect(done.status).toBe("completed");
-    expect(done.externalTxId).toMatch(/^SIMULATED-/);
+    const settled = (await store.get(id))!;
+    expect(settled.status).toBe("completed");
+    expect(settled.externalTxId).toMatch(/^SIMULATED-/);
     expect(await processPayment(store, dist, { ...pay, amount: "25", memo: w.memo, memoType: "text" })).toBe("ignored");
   });
 
