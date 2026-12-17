@@ -133,10 +133,12 @@ h2 {
 .foot a:hover {
   color: var(--pink-600);
 }
-.hero p {
+.hero > p {
   color: var(--pink-100);
-  font-size: 17px;
-  max-width: 34ch;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  max-width: 36ch;
 }
 .illo {
   flex: none;
@@ -420,6 +422,9 @@ body.standalone .widget {
   }
   .hero {
     padding: 24px 20px;
+  }
+  .hero > p {
+    font-size: 18px;
   }
   .card {
     padding: 20px 16px;
