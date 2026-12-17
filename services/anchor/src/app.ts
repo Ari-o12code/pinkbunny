@@ -59,6 +59,39 @@ const esc = (s: string) =>
 const usdc = (s: string | undefined): number | null =>
   s !== undefined && /^\d{1,7}(\.\d{1,7})?$/.test(s) ? Number(s) : null;
 
+/** A USDC amount for display: three decimals at most, with ~ when rounded. */
+export const shownUsdc = (s: string) => {
+  if (!/^\d{1,7}(\.\d{1,7})?$/.test(s)) return s;
+  const [whole, frac = ""] = s.split(".");
+  const units = BigInt(whole + frac.padEnd(7, "0"));
+  const rounded = ((units + 5000n) / 10000n) * 10000n;
+  const text = (Number(rounded) / 1e7).toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+  return rounded === units ? text : `~${text}`;
+};
+
+const PAGE_CSS = [
+  ...[500, 700].map(
+    (w) =>
+      `@font-face{font-family:Montserrat;font-weight:${w};font-display:swap;src:url(/fonts/montserrat-latin-${w}-normal.woff2) format("woff2")}`,
+  ),
+  "*{box-sizing:border-box}",
+  "body{margin:0;min-height:100vh;padding:16px;font:500 16px/1.5 Montserrat,system-ui,sans-serif;color:#111;background:#d63a63 url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Ccircle cx='2' cy='2' r='1' fill='%23fff' fill-opacity='.1'/%3E%3C/svg%3E\")}",
+  "main{max-width:28rem;margin:0 auto;padding:24px;background:#fff;border:2px solid #111;border-radius:20px}",
+  ".brand{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:700}",
+  "h1{margin:0 0 20px;font-size:26px;line-height:1.2;font-weight:700}",
+  "label,.label{display:block;margin:0 0 16px;font-size:14px;font-weight:700}",
+  ".label{margin-bottom:4px}",
+  ".amount{margin:0 0 16px;font-size:28px;font-weight:700}",
+  "input,select{display:block;width:100%;margin-top:6px;padding:12px;font:500 18px Montserrat,system-ui,sans-serif;color:#111;background:#fff;border:2px solid #ead3da;border-radius:12px}",
+  "input:focus,select:focus{outline:0;border-color:#d63a63}",
+  "small{display:block;margin-top:6px;font-size:13px;font-weight:500;color:#5b5b5b}",
+  "button{width:100%;margin-top:4px;padding:14px;font:700 16px Montserrat,system-ui,sans-serif;color:#fff;background:#d63a63;border:0;border-radius:12px;cursor:pointer}",
+  "button:hover{background:#b82e53}",
+  "strong{font-weight:700}",
+  "[role=alert]{padding:10px 12px;color:#b82e53;background:#fce8ee;border-radius:12px}",
+  ".foot{margin:20px 0 0;font-size:12px;color:#5b5b5b;text-align:center}",
+].join("");
+
 export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   if (Buffer.byteLength(cfg.jwtSecret) < 32) throw new Error("jwtSecret must be at least 32 bytes");
   const passphrase = cfg.passphrase ?? STELLAR.passphrase;
@@ -292,11 +325,11 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   // Interactive flow. The one-time token in the URL is the only credential.
   const page = (c: Context, title: string, inner: string, status: 200 | 400 | 403 | 404 = 200) =>
     c.html(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="font-family:system-ui;max-width:28rem;margin:2rem auto;padding:0 1rem"><h1>${esc(title)}</h1>${inner}<p><small>Testnet. No real money moves.</small></p></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body><main><p class="brand"><img src="/favicon.svg" alt="" width="28" height="28">PinkBunny</p><h1>${esc(title)}</h1>${inner}<p class="foot">Testnet. No real money moves.</p></main></body></html>`,
       status,
       {
         "Content-Security-Policy":
-          "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'",
+          "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'",
       },
     );
 
@@ -318,24 +351,27 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
       (cur) => `<option value="${cur}"${(values.currency ?? w.currency) === cur ? " selected" : ""}>${cur}</option>`,
     ).join("");
     const hints = CURRENCIES.map((cur) => `${cur}: ${esc(accountHint(cur))}`).join("<br>");
-    return `${err ? `<p role="alert">${esc(err)}</p>` : ""}<form method="post" action="/sep24/webapp/${esc(w.id)}?token=${esc(token)}">
-<label>Amount (USDC)<br><input name="amount" inputmode="decimal" maxlength="15" value="${esc(values.amount ?? w.amountIn ?? "")}" required></label><br><br>
-<label>Pay out in<br><select name="currency">${opts}</select></label><br><br>
+    const amount = values.amount ?? w.amountIn ?? "";
+    const amountField = w.amountIn
+      ? `<p class="label">Amount</p><p class="amount">${esc(shownUsdc(amount))} USDC</p><input type="hidden" name="amount" value="${esc(amount)}">`
+      : `<label>Amount (USDC)<input name="amount" inputmode="decimal" maxlength="15" value="${esc(amount)}" required></label>`;
+    return `${err ? `<p role="alert">${esc(err)}</p>` : ""}<form method="post" action="${esc(w.id)}?token=${esc(token)}">
+${amountField}
+<label>Pay out in<select name="currency">${opts}</select></label>
 ${
   banks.length
-    ? `<label>Bank (NGN only)<br><select name="bank_code"><option value="">Choose a bank</option>${banks
+    ? `<label>Bank (naira only)<select name="bank_code"><option value="">Choose a bank</option>${banks
         .map(
           (b) =>
             `<option value="${esc(b.code)}"${(values.bank_code ?? w.bankCode) === b.code ? " selected" : ""}>${esc(b.name)}</option>`,
         )
-        .join("")}</select></label>${
+        .join("")}</select>${
         rail.sandbox("NGN")
-          ? `<br><small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at ${TEST_PAYOUT_CAP.NGN} NGN.</small>`
+          ? `<small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at ${TEST_PAYOUT_CAP.NGN} NGN.</small>`
           : ""
-      }<br><br>`
+      }</label>`
     : ""
-}<label>Account or mobile number<br><input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required></label>
-<p><small>${hints}</small></p>
+}<label>Account or mobile number<input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required><small>${hints}</small></label>
 <button type="submit">Continue</button></form>`;
   };
 
@@ -344,7 +380,7 @@ ${
     const out = payoutMinor(amount, cur);
     const full = amountOutMinor(amount, cur);
     const cap = out < full ? `<br>Test payouts send at most ${TEST_PAYOUT_CAP.NGN} NGN.` : "";
-    return `<p>Paid on Stellar: ${esc(amount)} USDC. Our fee ${feeString(amount).replace(/0+$/, "").replace(/\.$/, "")} USDC (${FEE_BPS / 100}%).<br>You receive <strong>${money(out)} ${esc(cur)}</strong> at the reference rate 1 USDC = ${TEST_RATES[cur]} ${esc(cur)} (${RATES_AS_OF}).${cap}</p>`;
+    return `<p>Paid on Stellar: ${esc(shownUsdc(amount))} USDC. Our fee ${feeString(amount).replace(/0+$/, "").replace(/\.$/, "")} USDC (${FEE_BPS / 100}%).<br>You receive <strong>${money(out)} ${esc(cur)}</strong> at the reference rate 1 USDC = ${TEST_RATES[cur]} ${esc(cur)} (${RATES_AS_OF}).${cap}</p>`;
   };
 
   app.get("/sep24/webapp/:id", async (c) => {

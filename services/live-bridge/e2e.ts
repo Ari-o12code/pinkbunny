@@ -95,7 +95,9 @@ async function main() {
   const bank = banks.includes(TEST_BANK) ? TEST_BANK : banks[0];
   const form = new URLSearchParams({ amount: AMOUNT, currency: CURRENCY, payout_account: TEST_ACCOUNT });
   if (bank) form.set("bank_code", bank);
-  const sent = await fetch(url, {
+  const action = page.match(/<form method="post" action="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&");
+  if (!action) throw new Error("payout form has no action");
+  const sent = await fetch(new URL(action, url), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: form.toString(),

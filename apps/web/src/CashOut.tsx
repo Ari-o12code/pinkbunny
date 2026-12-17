@@ -3,8 +3,8 @@ import { units6ToString } from "@cashout/core/src/amount";
 import type { Bank } from "@cashout/core/src/p2pClient";
 import { SOURCE_DOMAIN, bridgeTime, runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
 import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
-import { APP_NAME } from "./brand";
 import { FeeInfo } from "./FeeInfo";
+import { steps } from "./stages";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
@@ -23,17 +23,18 @@ import {
 } from "./validate";
 
 type Step = "form" | "review" | "track";
-const stageLabel = (id: StageId, c: SourceChain, p2p: boolean) =>
+type StepId = "connect" | "details" | "send" | "lock" | "payout";
+const stepOf = (id: StageId): StepId =>
+  (({ account: "connect", bridge: "send", pay: "payout", confirm: "payout" }) as Partial<Record<StageId, StepId>>)[
+    id
+  ] ?? (id as StepId);
+const stepLabel = (id: StepId, c: SourceChain, p2p: boolean) =>
   ({
     connect: `Connect ${c.wallet}`,
-    account: `Open your ${APP_NAME} Stellar account`,
     details: "Add your payout details",
     send: `Send USDC from ${c.label}`,
-    bridge: "Processing on Stellar",
-    pay: "Pay the payout partner on Stellar",
     lock: "Lock your USDC in the escrow",
-    payout: p2p ? "A liquidity provider pays your bank" : "Payout sent to your account",
-    confirm: "Confirm the money arrived",
+    payout: p2p ? "A liquidity provider pays your bank" : "Cash sent to your account",
   })[id];
 
 interface Run {
@@ -378,9 +379,9 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             <SpeedResult timing={timing} fast={run.fast} arrived={run.p2p ? "Paid to your bank" : "Payout sent"} />
           )}
           <ol className="stages">
-            {run.stages.map((id, i) => (
-              <li key={id} className={i < run.at ? "done" : i === run.at && !run.error ? "now" : ""}>
-                {stageLabel(id, chain, run.p2p)}
+            {steps(run.stages, run.at, stepOf).map(({ key, state }) => (
+              <li key={key} className={state === "now" && run.error ? "" : state}>
+                {stepLabel(key, chain, run.p2p)}
               </li>
             ))}
           </ol>

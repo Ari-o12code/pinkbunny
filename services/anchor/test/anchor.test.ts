@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Keypair, Networks, TransactionBuilder, WebAuth } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
-import { createApp, type Signer } from "../src/app.js";
+import { createApp, shownUsdc, type Signer } from "../src/app.js";
 import { signJwt, verifyJwt } from "../src/jwt.js";
 import { processPayment } from "../src/payout.js";
 import { toIncoming } from "../src/watch.js";
@@ -189,6 +189,9 @@ describe("SEP-24 withdraw", () => {
     const page = await app.request(path);
     expect(page.status).toBe(200);
     expect(page.headers.get("content-security-policy")).toContain("default-src 'none'");
+    const action = (await page.text()).match(/<form method="post" action="([^"]+)"/)![1].replaceAll("&amp;", "&");
+    const mounted = new URL(`https://pinkbunny.test/anchor${path}`);
+    expect(new URL(action, mounted).href).toBe(mounted.href);
     expect((await app.request(path.replace(/token=.*/, "token=wrong"))).status).toBe(403);
 
     const post = (fields: Record<string, string>) =>
@@ -434,5 +437,14 @@ describe("one payout per deposit", () => {
     const results = await Promise.all([processPayment(store, dist, pay, rail), processPayment(store, dist, pay, rail)]);
     expect(results.sort()).toEqual(["completed", "ignored"]);
     expect(paid).toBe(1);
+  });
+});
+
+describe("shownUsdc", () => {
+  it("rounds to three decimals and marks rounded amounts", () => {
+    expect(shownUsdc("24.997500")).toBe("~24.998");
+    expect(shownUsdc("24.9970000")).toBe("24.997");
+    expect(shownUsdc("25")).toBe("25");
+    expect(shownUsdc("100.000000")).toBe("100");
   });
 });
