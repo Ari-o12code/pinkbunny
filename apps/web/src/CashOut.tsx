@@ -52,6 +52,7 @@ interface Run {
   times: StageTimes;
   endAt?: number;
   fast: boolean;
+  held: boolean;
 }
 type P2pOptions = { open: boolean; banks: Bank[] } | "failed";
 
@@ -134,6 +135,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       confirming: false,
       times: {},
       fast: false,
+      held: false,
     });
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
@@ -161,6 +163,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             onEvent?.({ event: "stage", stage: id });
           },
           bridged: (fast) => update({ fast }),
+          held: () => update({ held: true }),
           note: (note) => update({ note }),
           detailsUrl: () => undefined,
           confirmArrival: () =>
@@ -200,6 +203,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       confirming: false,
       times: {},
       fast: false,
+      held: false,
     });
     setStep("track");
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
@@ -227,6 +231,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             onEvent?.({ event: "stage", stage: id });
           },
           bridged: (fast) => update({ fast }),
+          held: () => update({ held: true }),
           note: (note) => update({ note }),
           detailsUrl: (detailsUrl) => update({ detailsUrl }),
         },
@@ -387,7 +392,12 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         <div>
           <h2>{run.done ? "Money sent" : run.error ? "Stopped" : "On its way"}</h2>
           {run.done && timing && (
-            <SpeedResult timing={timing} fast={run.fast} arrived={run.p2p ? "Paid to your bank" : "Payout sent"} />
+            <SpeedResult
+              timing={timing}
+              fast={run.fast}
+              held={run.held}
+              arrived={run.p2p ? "Paid to your bank" : "Payout sent"}
+            />
           )}
           <ol className="stages">
             {steps(run.stages, run.at, stepOf).map(({ key, state }) => (

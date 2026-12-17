@@ -174,8 +174,24 @@ describe("SEP-24 withdraw", () => {
     const ok = { ...asset, amount: "10", destination_asset: "iso4217:NGN", bank_account_number: "0123 456 789" };
     const { url } = (await (await start(app, token, ok)).json()) as { url: string };
     const html = await (await app.request(url.replace(BASE, ""))).text();
-    expect(html).toContain('<option value="NGN" selected>');
+    expect(html).toContain('<input type="hidden" name="currency" value="NGN">');
     expect(html).toContain('value="0123456789"');
+    expect(html).not.toContain('<select name="currency"');
+  });
+
+  it("shows only the chosen currency's fields and hints", async () => {
+    const { app } = setup();
+    const token = await login(app, Keypair.random());
+    const ghs = { asset_code: "USDC", amount: "1", destination_asset: "iso4217:GHS" };
+    const { url } = (await (await start(app, token, ghs)).json()) as { url: string };
+    const path = url.replace(BASE, "");
+    const html = await (await app.request(path)).text();
+    expect(html).toContain("Mobile money number");
+    expect(html).toContain("Ghana mobile number");
+    for (const other of ["NUBAN", "IBAN", "Zenith", "naira", "bank_code"]) expect(html).not.toContain(other);
+    const form = new URLSearchParams({ amount: "1", currency: "NGN", payout_account: "0123456789" });
+    const r = await app.request(path, { method: "POST", body: form });
+    expect(r.status).toBe(400);
   });
 
   it("runs the interactive form once and keeps each user's withdrawals private", async () => {

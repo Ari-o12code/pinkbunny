@@ -93,6 +93,10 @@ const PAGE_CSS = [
   "strong{font-weight:700}",
   "[role=alert]{padding:10px 12px;color:#b82e53;background:#fce8ee;border-radius:12px}",
   ".foot{margin:20px 0 0;font-size:12px;color:#5b5b5b;text-align:center}",
+  ".fixed{margin:0 0 16px;font-size:18px;font-weight:700}",
+  "@supports selector(:has(a)){.only{display:none}",
+  ...CURRENCIES.map((cur) => `form:has(option[value=${cur}]:checked) .only-${cur}{display:inline}`),
+  "}",
 ].join("");
 
 export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
@@ -350,32 +354,50 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   const ngnLow = () => rail.low?.("NGN").catch(() => false) ?? Promise.resolve(false);
   const LOW_NOTE = "Naira test payouts are paused because the shared test balance is low. Pick GHS or TRY for now.";
 
+  const ACCOUNT_LABEL: Record<string, string> = {
+    NGN: "Account number",
+    GHS: "Mobile money number",
+    TRY: "IBAN",
+  };
+  // Parts for one currency carry its class. Without a fixed currency, CSS shows only the selected one's.
+  const only = (cur: string, html: string) => `<span class="only only-${cur}">${html}</span>`;
+
   const form = (w: Withdrawal, token: string, banks: Bank[], err = "", values: Record<string, string> = {}) => {
-    const opts = CURRENCIES.map(
-      (cur) => `<option value="${cur}"${(values.currency ?? w.currency) === cur ? " selected" : ""}>${cur}</option>`,
-    ).join("");
-    const hints = CURRENCIES.map((cur) => `${cur}: ${esc(accountHint(cur))}`).join("<br>");
+    const fixed = w.currency;
+    const shown = fixed ? [fixed] : CURRENCIES;
+    const picked = values.currency ?? fixed;
+    const pick = (html: string, cur: string) => (fixed ? html : only(cur, html));
+    const currencyField = fixed
+      ? `<p class="label">Pay out in</p><p class="fixed">${esc(fixed)}</p><input type="hidden" name="currency" value="${esc(fixed)}">`
+      : `<label>Pay out in<select name="currency">${CURRENCIES.map(
+          (cur) => `<option value="${cur}"${picked === cur ? " selected" : ""}>${cur}</option>`,
+        ).join("")}</select></label>`;
     const amount = values.amount ?? w.amountIn ?? "";
     const amountField = w.amountIn
       ? `<p class="label">Amount</p><p class="amount">${esc(shownUsdc(amount))} USDC</p><input type="hidden" name="amount" value="${esc(amount)}">`
       : `<label>Amount (USDC)<input name="amount" inputmode="decimal" maxlength="15" value="${esc(amount)}" required></label>`;
+    const bankField =
+      banks.length && shown.includes("NGN")
+        ? pick(
+            `<label>Bank<select name="bank_code"><option value="">Choose a bank</option>${banks
+              .map(
+                (b) =>
+                  `<option value="${esc(b.code)}"${(values.bank_code ?? w.bankCode) === b.code ? " selected" : ""}>${esc(b.name)}</option>`,
+              )
+              .join("")}</select>${
+              rail.sandbox("NGN")
+                ? `<small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at ${TEST_PAYOUT_CAP.NGN} NGN.</small>`
+                : ""
+            }</label>`,
+            "NGN",
+          )
+        : "";
+    const label = shown.map((cur) => pick(esc(ACCOUNT_LABEL[cur] ?? "Account"), cur)).join("");
+    const hint = shown.map((cur) => pick(`Enter ${esc(accountHint(cur))}`, cur)).join("");
     return `${err ? `<p role="alert">${esc(err)}</p>` : ""}<form method="post" action="${esc(w.id)}?token=${esc(token)}">
 ${amountField}
-<label>Pay out in<select name="currency">${opts}</select></label>
-${
-  banks.length
-    ? `<label>Bank (naira only)<select name="bank_code"><option value="">Choose a bank</option>${banks
-        .map(
-          (b) =>
-            `<option value="${esc(b.code)}"${(values.bank_code ?? w.bankCode) === b.code ? " selected" : ""}>${esc(b.name)}</option>`,
-        )
-        .join("")}</select>${
-        rail.sandbox("NGN")
-          ? `<small>Test mode: use Zenith Bank and account ${PAYSTACK_TEST_ACCOUNT.account}. Each naira payout is capped at ${TEST_PAYOUT_CAP.NGN} NGN.</small>`
-          : ""
-      }</label>`
-    : ""
-}<label>Account or mobile number<input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required><small>${hints}</small></label>
+${currencyField}
+${bankField}<label>${label}<input name="payout_account" maxlength="40" autocomplete="off" value="${esc(values.payout_account ?? w.payoutAccount ?? "")}" required><small>${hint}</small></label>
 <button type="submit">Continue</button></form>`;
   };
 
@@ -391,7 +413,8 @@ ${
     const v = await interactive(c);
     if (!v) return page(c, "Link expired", "<p>Start the withdrawal again from your wallet.</p>", 403);
     const [banks, low] = await Promise.all([ngnBanks(), ngnLow()]);
-    return page(c, "Withdraw USDC", form(v.w, v.token, banks, low ? LOW_NOTE : ""));
+    const note = low && (!v.w.currency || v.w.currency === "NGN") ? LOW_NOTE : "";
+    return page(c, "Withdraw USDC", form(v.w, v.token, banks, note));
   });
 
   app.post("/sep24/webapp/:id", async (c) => {
@@ -411,7 +434,8 @@ ${
     if (a === null || a < SERVER_MIN) err = "Enter an amount in USDC";
     else if (a > max)
       err = values.currency === "NGN" ? `Naira test payouts go up to ${max} USDC` : `The maximum is ${max} USDC`;
-    else if (!CURRENCIES.includes(values.currency)) err = "Pick a payout currency";
+    else if (!CURRENCIES.includes(values.currency) || (v.w.currency && values.currency !== v.w.currency))
+      err = "Pick a payout currency";
     else err = accountError(values.currency, values.payout_account) ?? "";
     if (!err && values.currency === "NGN" && banks.length && !banks.some((x) => x.code === values.bank_code))
       err = "Pick your bank";

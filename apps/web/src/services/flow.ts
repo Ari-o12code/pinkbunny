@@ -74,6 +74,8 @@ export interface Progress {
   confirmArrival?(): Promise<void>;
   /** Whether the burn went out as a fast transfer. */
   bridged?(fast: boolean): void;
+  /** USDC already on the account covered the cash-out, so nothing crossed chains. */
+  held?(): void;
 }
 
 export const SOURCE_DOMAIN: Record<string, number> = {
@@ -192,6 +194,7 @@ async function bridgeIn(
   const want = toUnits6(net);
   if ((await heldUnits(deps, account)) >= want) {
     on.note("Using the USDC already on your PinkBunny account");
+    on.held?.();
     return;
   }
   const gross = want + planned.maxFee;

@@ -175,7 +175,12 @@ describe("cash-out flow", () => {
   it("uses USDC already on the account instead of sending more", async () => {
     const { d, calls, ledger } = deps([READY, { status: "completed" }]);
     ledger.held = 25;
-    await runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, progress().on);
+    let held = false;
+    await runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, d, {
+      ...progress().on,
+      held: () => (held = true),
+    });
+    expect(held).toBe(true);
     expect(calls.some((c) => c.startsWith("burn") || c.startsWith("mint"))).toBe(false);
     expect(calls.at(-1)).toBe("pay:GDEVICE:25.0000000:m1");
   });

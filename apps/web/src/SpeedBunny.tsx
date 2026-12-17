@@ -75,18 +75,32 @@ function Bunny({ fast }: { fast: boolean }) {
   );
 }
 
-export function SpeedResult({ timing, fast, arrived }: { timing: Timing; fast: boolean; arrived: string }) {
+export function SpeedResult({
+  timing,
+  fast,
+  held = false,
+  arrived,
+}: {
+  timing: Timing;
+  fast: boolean;
+  held?: boolean;
+  arrived: string;
+}) {
   return (
     <div className="speed">
-      <Bunny fast={fast} />
+      <Bunny fast={fast || held} />
       <p className="speed-time">
         {arrived} in <strong>{formatDuration(timing.total)}</strong>
       </p>
-      {timing.toStellar !== undefined && (
-        <p className="speed-sub">
-          {fast ? "Fast transfer: " : ""}reached Stellar {formatDuration(timing.toStellar)} after your USDC left the
-          source chain.
-        </p>
+      {held ? (
+        <p className="speed-sub">Used the USDC already on your PinkBunny account, so nothing had to cross chains.</p>
+      ) : (
+        timing.toStellar !== undefined && (
+          <p className="speed-sub">
+            {fast ? "Fast transfer: " : ""}reached Stellar {formatDuration(timing.toStellar)} after your USDC left the
+            source chain.
+          </p>
+        )
       )}
     </div>
   );
