@@ -49,7 +49,16 @@ if (host) {
   process.env.VITE_RELAYER_URL ??= `https://${host}/relayer`;
 }
 
+/** Writes the commit the site was built from, so checks can wait for a release to go live. */
+const version = (): Plugin => ({
+  name: "version",
+  generateBundle() {
+    const sha = process.env.VERCEL_GIT_COMMIT_SHA ?? "dev";
+    this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ sha }) });
+  },
+});
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), csp(cspFor(connectHosts(loadEnv(mode, process.cwd(), "VITE_"))))],
+  plugins: [react(), version(), csp(cspFor(connectHosts(loadEnv(mode, process.cwd(), "VITE_"))))],
   build: { rolldownOptions: { input: { main: "index.html", widget: "widget.html", checkout: "checkout.html" } } },
 }));
