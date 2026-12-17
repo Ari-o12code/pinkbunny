@@ -4,6 +4,7 @@ import type { Bank } from "@cashout/core/src/p2pClient";
 import { SOURCE_DOMAIN, bridgeTime, runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
 import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { APP_NAME } from "./brand";
+import { FeeInfo } from "./FeeInfo";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
@@ -335,7 +336,9 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               {formatUsdc(q.units)} USDC on {chain.label}
             </dd>
             <dt>Fee</dt>
-            <dd>{feeText(q, route)}</dd>
+            <dd>
+              <Fee q={q} route={route} />
+            </dd>
             <dt>To</dt>
             <dd>
               {route.label}, {route.p2p && bankCode ? `${banks.find((b) => b.code === bankCode)?.name}, ` : ""}
@@ -417,13 +420,19 @@ type Q = {
   loading: boolean;
 };
 
-const feeText = (q: Q, route: Route) => {
-  if (q.loading) return "Checking Circle's transfer fee…";
+const feeParts = (q: Q, route: Route): { amount: string; detail?: string } => {
+  if (q.loading) return { amount: "Checking Circle's transfer fee…" };
   const circle = q.plan.fast ? `Circle's ${q.fastPct}% fast-transfer fee` : "";
   if (route.externalFee)
-    return circle ? `${formatUsdc(q.fee)} USDC for ${circle}, plus the anchor's fee` : "Set by the Stellar test anchor";
-  return `${formatUsdc(q.fee)} USDC (0.5%${circle ? ` plus ${circle}` : ""})`;
+    return circle
+      ? { amount: `${formatUsdc(q.fee)} USDC`, detail: `${circle}. The Stellar test anchor adds its own fee.` }
+      : { amount: "Set by the Stellar test anchor" };
+  return {
+    amount: `${formatUsdc(q.fee)} USDC`,
+    detail: `PinkBunny's 0.5%${circle ? ` plus ${circle}` : ""}. We cover network fees.`,
+  };
 };
+const Fee = ({ q, route }: { q: Q; route: Route }) => <FeeInfo {...feeParts(q, route)} />;
 
 function Quote({ q, route }: { q: Q; route: Route }) {
   const cur = route.currency;
@@ -441,7 +450,7 @@ function Quote({ q, route }: { q: Q; route: Route }) {
   return (
     <div className="quote">
       <span>Fee</span>
-      <span>{feeText(q, route)}</span>
+      <Fee q={q} route={route} />
       <span>You receive</span>
       <b>
         {fmt(q.receive)} {cur}

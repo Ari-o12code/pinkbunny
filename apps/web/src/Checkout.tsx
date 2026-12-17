@@ -3,6 +3,7 @@ import type { BridgeFees } from "@cashout/core/src/bridgeFee";
 import { CHAINS } from "./chains";
 import { bridgeTime } from "./services/flow";
 import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
+import { FeeInfo } from "./FeeInfo";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { formatUsdc, parseUsdc } from "./validate";
@@ -105,7 +106,12 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
           {transferFee > 0n && (
             <>
               <dt>Transfer fee</dt>
-              <dd>{formatUsdc(transferFee)} USDC to Circle for a fast transfer</dd>
+              <dd>
+                <FeeInfo
+                  amount={`${formatUsdc(transferFee)} USDC`}
+                  detail="Circle's fee for a fast transfer. We cover network fees."
+                />
+              </dd>
             </>
           )}
           {burn && (
