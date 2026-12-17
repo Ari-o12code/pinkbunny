@@ -20,6 +20,23 @@ const TEST_FIELDS: Record<string, string> = {
   postal_code: "94105",
   country_code: "USA",
   birth_date: "1990-01-01",
+  birth_place: "San Francisco",
+  birth_country_code: "USA",
+  address_country_code: "USA",
+  state_or_province: "CA",
+  bank_branch_number: "001",
+  bank_phone_number: "+14155550101",
+  occupation: "Engineer",
+  employer_name: "Test Co",
+  employer_address: "2 Test Street",
+  language_code: "en",
+  tax_id: "123456789",
+  tax_id_name: "SSN",
+  id_type: "passport",
+  id_country_code: "USA",
+  id_number: "X1234567",
+  id_issue_date: "2020-01-01",
+  id_expiration_date: "2030-01-01",
 };
 const horizon = new Horizon.Server(STELLAR.horizon);
 const log = (s: string) => console.log(`[usd] ${s}`);
@@ -32,6 +49,10 @@ async function call(url: string, token: string, init: RequestInit = {}) {
 }
 
 const fieldNames = (fields: unknown) => (fields && typeof fields === "object" ? Object.keys(fields) : []);
+const required = (fields: unknown) =>
+  Object.entries((fields ?? {}) as Record<string, { optional?: boolean }>)
+    .filter(([, f]) => !f?.optional)
+    .map(([n]) => n);
 
 async function putCustomer(toml: AnchorToml, token: string, account: string, names: string[], type?: string) {
   const form = new FormData();
@@ -104,8 +125,12 @@ async function main() {
 
   const need = await call(`${toml.sep12}/customer?account=${user.publicKey()}`, token);
   const needed = fieldNames(need.body.fields);
-  log(`K1 customer status ${String(need.body.status)}, asks ${needed.join(",") || "nothing"}`);
+  log(`K1 customer status ${String(need.body.status)}, requires ${required(need.body.fields).join(",") || "nothing"}`);
   if (needed.length) await putCustomer(toml, token, user.publicKey(), needed);
+  const after = await call(`${toml.sep12}/customer?account=${user.publicKey()}`, token);
+  log(
+    `K3 customer status ${String(after.body.status)}, still requires ${required(after.body.fields).join(",") || "nothing"}`,
+  );
 
   const q = new URLSearchParams({
     asset_code: "USDC",
@@ -129,9 +154,14 @@ async function main() {
 
   const tx = async () => ((await call(`${toml.sep6}/transaction?id=${id}`, token)).body.transaction ?? {}) as Json;
   let t = await tx();
-  for (let i = 0; i < 40 && t.status !== "pending_user_transfer_start" && !t.withdraw_anchor_account; i++) {
-    if (t.status === "pending_customer_info_update") {
-      const more = fieldNames((await call(`${toml.sep12}/customer?account=${user.publicKey()}`, token)).body.fields);
+  log(`U5b transaction has ${Object.keys(t).join(",")}`);
+  for (let i = 0; i < 60 && t.status !== "pending_user_transfer_start" && !t.withdraw_anchor_account; i++) {
+    const updates = t.required_customer_info_updates ?? t.required_info_updates;
+    if (t.status === "pending_customer_info_update" || updates) {
+      const more = Array.isArray(updates)
+        ? (updates as string[])
+        : fieldNames((await call(`${toml.sep12}/customer?account=${user.publicKey()}`, token)).body.fields);
+      log(`U5c ${String(t.status)} asks ${more.join(",")}`);
       if (more.length) await putCustomer(toml, token, user.publicKey(), more);
     }
     await sleep(3000);
