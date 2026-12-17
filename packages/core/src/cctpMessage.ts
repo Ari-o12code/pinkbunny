@@ -1,4 +1,5 @@
 // CCTP V2 message layout, per circlefin/stellar-cctp cctp-utils.
+import { Buffer } from "buffer";
 export interface ParsedMessage {
   version: number;
   sourceDomain: number;

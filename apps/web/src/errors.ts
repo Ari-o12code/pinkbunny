@@ -1,16 +1,26 @@
-// One plain line for people. Server and library details stay out of the page.
-import { AnchorError } from "@cashout/core/src/anchor";
-import { RelayerError } from "./services/relayer";
+// One plain line for people. Server, wallet and library details stay out of the page.
+import { UserError } from "./userError";
 
 const MOVED = new Set(["bridge", "pay", "lock", "payout", "confirm"]);
 
-const plain = (e: unknown): e is Error =>
-  e instanceof Error &&
-  !(e instanceof RelayerError || e instanceof AnchorError || e instanceof TypeError || e instanceof SyntaxError) &&
-  /^[A-Z]/.test(e.message);
+const WALLET: Record<number, string> = {
+  4001: "You cancelled in your wallet.",
+  [-32002]: "Your wallet is already asking you to approve. Open it, approve, then try again.",
+};
+
+// Wallet libraries wrap the provider's error, so look down the cause chain for its code.
+function walletCode(e: unknown): number | undefined {
+  for (let x = e, i = 0; x && i < 5; x = (x as { cause?: unknown }).cause, i++) {
+    const code = (x as { code?: unknown }).code;
+    if (typeof code === "number" && code in WALLET) return code;
+  }
+  return undefined;
+}
 
 export function userMessage(e: unknown, stage?: string, what = "Payout"): string {
-  if (plain(e)) return e.message;
+  if (e instanceof UserError) return e.message;
+  const code = walletCode(e);
+  if (code !== undefined) return WALLET[code]!;
   if ((e as { status?: number } | null)?.status === 429) return "Too many tries. Wait a minute and try again.";
   return stage && MOVED.has(stage)
     ? `${what} didn't finish. Your USDC is safe, so try again to send it.`

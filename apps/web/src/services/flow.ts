@@ -3,6 +3,7 @@ import type { TxSigner } from "@cashout/core/src/anchor";
 import { units6ToString, usdcToUnits6 } from "@cashout/core/src/amount";
 import { DOMAIN } from "@cashout/core/src/constants";
 import { STANDARD_PLAN, confirmPlan, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
+import { UserError } from "../userError";
 import type { Payout } from "./memo";
 import type { P2pRun, Withdrawal } from "./anchor";
 import type { EscrowRequest, P2pStatus } from "@cashout/core/src/p2pClient";
@@ -104,15 +105,15 @@ async function waitFor(
   for (let waited = 0; waited <= limitMs; waited += POLL_MS) {
     const s = await w.status();
     if (s.status === "error" || s.status === "expired" || s.status === "refunded")
-      throw new Error(
+      throw new UserError(
         s.status === "refunded"
-          ? "The payout was refunded to your PinkBunny account."
+          ? "The payout didn't go through, so the USDC went back to the account it came from."
           : "The payout didn't go through.",
       );
     if (done(s)) return s;
     await deps.sleep(POLL_MS);
   }
-  throw new Error(late);
+  throw new UserError(late);
 }
 
 /** Anchors may write amounts with seven decimals. CCTP moves six. */
@@ -125,7 +126,7 @@ export function payoutFrom(s: Status): Payout {
   const { withdraw_anchor_account: destination, amount_in: amount, withdraw_memo: memo } = s;
   const memoType = (s.withdraw_memo_type ?? "text") as Payout["memoType"];
   if (!destination || !amount || !memo || !["text", "id", "hash"].includes(memoType))
-    throw new Error("The payout partner did not say where to send the USDC");
+    throw new UserError("The payout partner did not say where to send the USDC");
   return { destination, amount, memo, memoType };
 }
 
@@ -138,7 +139,7 @@ async function connect(q: CashOut, deps: FlowDeps, on: Progress) {
   const short = source
     ? await source.shortfall?.(toUnits6(q.amount)).catch(() => null)
     : await deps.stellarShortfall?.(own!, q.amount).catch(() => null);
-  if (short) throw new Error(short);
+  if (short) throw new UserError(short);
   const signer = own ?? (await deps.deviceSigner());
   if (bridge) {
     on.stage("account");
@@ -210,7 +211,7 @@ const heldUnits = async (deps: FlowDeps, account: string) =>
 async function arrival(deps: FlowDeps, account: string, want: bigint) {
   const until = deps.now() + ARRIVAL_WAIT_MS;
   while ((await heldUnits(deps, account)) < want) {
-    if (deps.now() > until) throw new Error(NOT_ARRIVED);
+    if (deps.now() > until) throw new UserError(NOT_ARRIVED);
     await deps.sleep(2_000);
   }
 }
@@ -272,7 +273,7 @@ async function p2pWait(
   while (deps.now() < untilMs) {
     const s = await run.status();
     if (s.status === "error")
-      throw new Error("The escrow order stopped. Your USDC stays locked until it can be refunded.");
+      throw new UserError("The escrow order stopped. Your USDC stays locked until it can be refunded.");
     if (done(s)) return s;
     await deps.sleep(POLL_MS);
   }
@@ -313,7 +314,7 @@ export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps,
   if (!paid || paid.chain_state === "Refunded") {
     const id = paid?.order_id ?? (await run.status()).order_id;
     if (!paid && id) await deps.escrow(signer, policy, { fn: "refund", order_id: id });
-    throw new Error("The liquidity provider did not pay in time, so your USDC went back to your Stellar account.");
+    throw new UserError("The liquidity provider did not pay in time, so your USDC went back to your Stellar account.");
   }
 
   on.stage("confirm");
@@ -321,6 +322,6 @@ export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps,
   await on.confirmArrival();
   await deps.escrow(signer, policy, { fn: "release", order_id: paid.order_id! });
   const released = await p2pWait(run, (s) => s.chain_state === "Released", deps, deps.now() + P2P_MARGIN_MS);
-  if (!released) throw new Error("The release was sent but has not shown on Stellar yet");
+  if (!released) throw new UserError("The release was sent but has not shown on Stellar yet");
   return released;
 }

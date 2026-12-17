@@ -249,6 +249,9 @@ importers:
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
         version: 17.5.0(debug@4.4.3)
+      buffer:
+        specifier: ^6.0.3
+        version: 6.0.3
       viem:
         specifier: ^2.58.13
         version: 2.58.13(typescript@7.0.2)

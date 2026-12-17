@@ -1,4 +1,5 @@
 // P2P escrow calls: what the sponsor fee-bumps and what a device checks before it signs.
+import { Buffer } from "buffer";
 import { Address, nativeToScVal, Operation, scValToNative, StrKey, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { SponsorPolicyError, DEFAULT_LIMITS } from "./sponsorPolicy.js";
 

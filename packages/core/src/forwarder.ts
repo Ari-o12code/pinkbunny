@@ -1,4 +1,5 @@
 // Checks the attested message, then mints and forwards on Stellar.
+import { Buffer } from "buffer";
 import { Contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { PublicKey } from "@solana/web3.js";
 import { DOMAIN, EVM, SOLANA, STELLAR } from "./constants.js";

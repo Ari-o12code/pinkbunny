@@ -1,3 +1,4 @@
+import { Buffer } from "buffer";
 import { StrKey } from "@stellar/stellar-sdk";
 import { PublicKey } from "@solana/web3.js";
 

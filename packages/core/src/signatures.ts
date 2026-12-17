@@ -1,4 +1,5 @@
 // Whether a transaction carries a valid signature from a key.
+import { Buffer } from "buffer";
 import { Keypair, type FeeBumpTransaction, type Transaction } from "@stellar/stellar-sdk";
 
 type Sig = { signature: (() => Uint8Array) | { value: Uint8Array } };

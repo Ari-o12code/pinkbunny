@@ -14,6 +14,40 @@ const ERC20 = parseAbi([
 ]);
 // Approval plus burn, with room to spare.
 const BURN_GAS = 300_000n;
+const ASK_WAIT_MS = 120_000;
+const asking = new WeakMap<EIP1193Provider, Promise<Hex | undefined>>();
+
+const codeOf = (e: unknown): unknown => {
+  for (let x = e, i = 0; x && i < 5; x = (x as { cause?: unknown }).cause, i++)
+    if ((x as { code?: unknown }).code !== undefined) return (x as { code?: unknown }).code;
+  return undefined;
+};
+
+const accounts = async (eth: EIP1193Provider) =>
+  ((await eth.request({ method: "eth_accounts" }).catch(() => [])) as Hex[])[0];
+
+/** One connect prompt per wallet. Reuses an account already shared and waits out a prompt left open. */
+async function account(eth: EIP1193Provider): Promise<Hex | undefined> {
+  const known = await accounts(eth);
+  if (known) return known;
+  const open = asking.get(eth);
+  if (open) return open;
+  const ask = (async () => {
+    try {
+      return ((await eth.request({ method: "eth_requestAccounts" })) as Hex[])[0];
+    } catch (e) {
+      if (codeOf(e) !== -32002) throw e;
+      for (let waited = 0; waited < ASK_WAIT_MS; waited += 1_000) {
+        await new Promise((ok) => setTimeout(ok, 1_000));
+        const a = await accounts(eth);
+        if (a) return a;
+      }
+      throw new WalletError("Your wallet is already asking you to connect. Open it, approve, then try again.");
+    }
+  })().finally(() => asking.delete(eth));
+  asking.set(eth, ask);
+  return ask;
+}
 
 export interface EvmWallet {
   address: Hex;
@@ -29,7 +63,7 @@ export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider)
   const chain = CHAINS[chainKey];
   const wallet = createWalletClient({ chain, transport: custom(eth) });
   const reader = createPublicClient({ chain, transport: custom(eth) });
-  const [address] = await wallet.requestAddresses();
+  const address = await account(eth);
   if (!address) throw new WalletError("The wallet did not share an account");
   // Runs before every transaction, since the user can change network after connecting.
   const onTestnet = async () => {

@@ -63,8 +63,34 @@ function fakeWallet(allowance: bigint, startChain = 1, refuseSwitch = false) {
   return { provider, sent, chain: () => chainId, moveTo };
 }
 
+// A wallet with a connect prompt already open, as Rabby and MetaMask report it.
+function busyWallet() {
+  const base = fakeWallet(0n, 84532);
+  let checks = 0;
+  let asks = 0;
+  const provider = {
+    request: async (a: { method: string; params?: unknown[] }) => {
+      if (a.method === "eth_accounts") return ++checks > 2 ? [USER] : [];
+      if (a.method === "eth_requestAccounts") {
+        asks++;
+        throw Object.assign(new Error("Already processing connect. Please wait."), { code: -32002 });
+      }
+      return base.provider.request(a as never);
+    },
+  } as unknown as EIP1193Provider;
+  return { provider, asks: () => asks };
+}
+
 describe("EVM wallet", () => {
   const recipient = Keypair.random().publicKey();
+
+  it("waits for a connect prompt already open instead of failing", async () => {
+    const w = busyWallet();
+    const [a, b] = await Promise.all([connectEvm("baseSepolia", w.provider), connectEvm("baseSepolia", w.provider)]);
+    expect(a.address).toBe(USER);
+    expect(b.address).toBe(USER);
+    expect(w.asks()).toBe(1);
+  });
 
   it("switches to Base Sepolia, approves, then burns to the user's Stellar account", async () => {
     const w = fakeWallet(0n);

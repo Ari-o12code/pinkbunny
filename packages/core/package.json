@@ -11,6 +11,7 @@
   "dependencies": {
     "@solana/web3.js": "^3.2.1",
     "@stellar/stellar-sdk": "^17.5.0",
+    "buffer": "^6.0.3",
     "viem": "^2.58.13"
   },
   "devDependencies": {

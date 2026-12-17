@@ -60,6 +60,17 @@ describe("Solana wallets", () => {
     await expect(connectSolana([], conn)).rejects.toThrow(/Phantom/);
   });
 
+  it("joins a connect prompt that is already open", async () => {
+    const wallet = await fakeWallet("Phantom");
+    const inner = wallet.features["standard:connect"]!.connect;
+    let asks = 0;
+    wallet.features["standard:connect"] = { connect: () => (asks++, inner()) };
+    const { conn } = fakeConn();
+    const [a, b] = await Promise.all([connectSolana([wallet], conn), connectSolana([wallet], conn)]);
+    expect(a.address).toBe(b.address);
+    expect(asks).toBe(1);
+  });
+
   it("burns with both signatures and waits for confirmation", async () => {
     const { conn, sent } = fakeConn();
     const w = await connectSolana([await fakeWallet("Phantom")], conn);

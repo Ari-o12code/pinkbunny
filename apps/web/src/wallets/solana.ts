@@ -60,6 +60,17 @@ async function confirmed(conn: Connection, sig: string, lastValidBlockHeight: bi
   }
 }
 
+const connecting = new WeakMap<StandardWallet, Promise<{ accounts: readonly StandardAccount[] }>>();
+
+// A second tap while the wallet's prompt is open joins that prompt instead of opening another.
+function connectOnce(wallet: StandardWallet) {
+  const open = connecting.get(wallet);
+  if (open) return open;
+  const ask = wallet.features["standard:connect"]!.connect().finally(() => connecting.delete(wallet));
+  connecting.set(wallet, ask);
+  return ask;
+}
+
 export interface SolanaWallet {
   name: string;
   address: string;
@@ -75,7 +86,7 @@ export async function connectSolana(
   const options = wallets.filter(usable);
   const wallet = options.find((w) => w.name === "Phantom") ?? options[0];
   if (!wallet) throw new WalletError("No Solana wallet found. Install Phantom and turn on its testnet mode");
-  const { accounts } = await wallet.features["standard:connect"]!.connect();
+  const { accounts } = await connectOnce(wallet);
   const account = accounts.find((a) => a.chains.includes(CHAIN)) ?? accounts[0];
   if (!account) throw new WalletError(`${wallet.name} did not share an account`);
   const owner = new PublicKey(account.address);

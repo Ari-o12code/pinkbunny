@@ -1,4 +1,5 @@
 // Pays the payout partner straight from the user's own Stellar wallet, swapping XLM if they hold no USDC.
+import { UserError } from "../userError";
 import { Account, Asset, BASE_FEE, Operation, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import { STELLAR } from "@cashout/core/src/constants";
@@ -17,7 +18,7 @@ export async function usdcBalance(account: string, horizon = STELLAR.horizon, f:
 /** The account's USDC balance, or null when it has no USDC trustline. */
 async function usdcLine(account: string, horizon: string, f: Fetch): Promise<number | null> {
   const r = await f(`${horizon}/accounts/${account}`);
-  if (!r.ok) throw new Error("Stellar account not found");
+  if (!r.ok) throw new UserError("Stellar account not found");
   const { balances } = (await r.json()) as {
     balances: { asset_code?: string; asset_issuer?: string; balance: string }[];
   };
@@ -63,7 +64,7 @@ export async function quoteXlm(usdc: string, horizon = STELLAR.horizon, f: Fetch
   const best = ((await r.json()) as { _embedded: { records: Rec[] } })._embedded.records.sort(
     (a, b) => Number(a.source_amount) - Number(b.source_amount),
   )[0];
-  if (!best) throw new Error("no XLM to USDC path");
+  if (!best) throw new UserError("XLM can't be swapped to USDC right now. Try again soon or send USDC.");
   return {
     maxXlm: (Number(best.source_amount) * SLIPPAGE).toFixed(7),
     path: best.path.map((p) =>
@@ -109,7 +110,7 @@ async function submitOwn(
 ): Promise<string> {
   const account = signer.publicKey();
   const a = await f(`${horizon}/accounts/${account}`);
-  if (!a.ok) throw new Error("Stellar account not found");
+  if (!a.ok) throw new UserError("Stellar account not found");
   const { sequence } = (await a.json()) as { sequence: string };
   const b = new TransactionBuilder(new Account(account, sequence), {
     fee: BASE_FEE,

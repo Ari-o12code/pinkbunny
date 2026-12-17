@@ -3,8 +3,9 @@ import { getNetworkDetails, requestAccess, signTransaction } from "@stellar/frei
 import { TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import { STELLAR } from "@cashout/core/src/constants";
+import { UserError } from "../userError";
 
-export class WalletError extends Error {}
+export class WalletError extends UserError {}
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -14,8 +15,16 @@ const onTestnet = async () => {
     throw new WalletError("Freighter is on another network. Switch it to Testnet, then try again");
 };
 
+let asking: ReturnType<typeof requestAccess> | undefined;
+
+// A second tap while Freighter's prompt is open joins that prompt.
+function accessOnce() {
+  asking ??= requestAccess().finally(() => (asking = undefined));
+  return asking;
+}
+
 export async function connectFreighter(): Promise<TxSigner> {
-  const access = await requestAccess();
+  const access = await accessOnce();
   if (access.error || !access.address) throw new WalletError("Freighter did not share an account");
   await onTestnet();
   const address = access.address;
