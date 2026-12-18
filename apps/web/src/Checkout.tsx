@@ -4,6 +4,7 @@ import { CHAINS } from "./chains";
 import { bridgeTime } from "./services/flow";
 import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
 import { FeeInfo } from "./FeeInfo";
+import { TxLink } from "./TxLink";
 import { steps } from "./stages";
 import { userMessage } from "./errors";
 import { SpeedResult } from "./SpeedBunny";
@@ -159,9 +160,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
       {done && (
         <p>
           {short(order.merchant)} received {run.received} USDC.{" "}
-          <a href={`https://stellar.expert/explorer/testnet/tx/${run.hash}`} target="_blank" rel="noopener noreferrer">
-            See the transaction
-          </a>
+          <TxLink href={`https://stellar.expert/explorer/testnet/tx/${run.hash}`}>See the transaction</TxLink>
         </p>
       )}
       {run.error && (

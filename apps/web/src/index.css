@@ -336,13 +336,48 @@ button.link:hover {
   font-size: 14px;
 }
 .receipt {
-  margin: 12px 0 0;
+  margin: 12px 0 16px;
   font-size: 14px;
 }
 .receipt small {
   display: block;
-  margin-top: 4px;
+  margin-top: 8px;
   color: var(--muted);
+}
+.txlinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.txlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--pink-500);
+  border-radius: 999px;
+  background: var(--pink-100);
+  color: var(--pink-600);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.txlink:hover {
+  background: var(--pink-500);
+  color: var(--white);
+}
+.txlink:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 dl {
   display: grid;

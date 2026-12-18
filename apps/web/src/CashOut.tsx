@@ -11,6 +11,7 @@ import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
 import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
 import { CHAINS, explorerUrl, type SourceChain } from "./chains";
+import { TxLink } from "./TxLink";
 import {
   TEST_ACCOUNT,
   accountError,
@@ -530,21 +531,22 @@ function Receipt({ txs, simulated, currency }: { txs: Run["txs"]; simulated: boo
   });
   if (!links.length && !simulated) return null;
   return (
-    <p className="receipt">
-      {links.map((l, i) => (
-        <span key={l.href}>
-          {i > 0 && " · "}
-          <a href={l.href} target="_blank" rel="noopener noreferrer">
-            {l.label}
-          </a>
-        </span>
-      ))}
+    <div className="receipt">
+      {links.length > 0 && (
+        <p className="txlinks">
+          {links.map((l) => (
+            <TxLink key={l.href} href={l.href}>
+              {l.label}
+            </TxLink>
+          ))}
+        </p>
+      )}
       {simulated && (
         <small>
           Testnet {currency} payouts are simulated, so your USDC went to PinkBunny and no {currency} was sent.
         </small>
       )}
-    </p>
+    </div>
   );
 }
 
