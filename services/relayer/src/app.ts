@@ -310,7 +310,7 @@ export function createApp(d: RelayerDeps) {
     | { status: 200; body: { status: "submitted"; hash: string; amount: string } }
     | { status: 400 | 409 | 422 | 429 | 502; body: { error: string; problems?: string[] } };
 
-  const mint = async (m: PendingMint, client: string): Promise<MintResult> => {
+  const mint = async (m: PendingMint, client: string, perHour?: number): Promise<MintResult> => {
     let att: IrisMessage | null;
     try {
       att = await d.getAttestation(m.sourceDomain, m.txHash);
@@ -336,7 +336,7 @@ export function createApp(d: RelayerDeps) {
         .build();
       const prepared = await d.prepare(tx);
       checkSponsoredInvoke(prepared);
-      await meter.charge(client, "invoke", Number(prepared.fee));
+      await meter.charge(client, "invoke", Number(prepared.fee), perHour);
       prepared.sign(d.sponsor);
       const hash = await d.sendInvoke(prepared);
       return { status: 200, body: { status: "submitted", hash, amount: check.netAmount.toString() } };
@@ -378,7 +378,7 @@ export function createApp(d: RelayerDeps) {
     swept = Date.now();
     const due = await d.pending.due(10);
     for (const m of due) {
-      const r = await mint(m, "sweep");
+      const r = await mint(m, "sweep", DEFAULT_LIMITS.sweepPerHour);
       if (r.status === 200 || r.status === 409 || r.status === 422) await d.pending.done(m.txHash);
       else await d.pending.tried(m.txHash);
     }

@@ -134,6 +134,7 @@ describe("sponsored accounts", () => {
       maxInvokeFeeStroops: 50_000_000,
       dailyBudgetStroops: 1e12,
       perClientPerHour: 1,
+      sweepPerHour: 0,
     });
     const { app } = setup({ meter });
     const statuses = [];
@@ -223,12 +224,29 @@ describe("mints", () => {
       maxInvokeFeeStroops: 50_000_000,
       dailyBudgetStroops: 1e12,
       perClientPerHour: 0,
+      sweepPerHour: 1,
     });
     const { app, sent } = setup({ pending, meter, getAttestation: async () => att(message(user)) });
     const r = await post(app, "/v1/mints", { source_domain: DOMAIN.solana, tx_hash: SOL_SIG, recipient: user });
     expect(r.status).toBe(429);
     expect(sent).toHaveLength(0);
     expect(await pending.due(10)).toHaveLength(1);
+  });
+
+  it("lets the sweep finish mints past a client's hourly limit", async () => {
+    const pending = memoryPending();
+    const meter = new SponsorMeter({
+      maxFeeStroops: 200_000,
+      maxInvokeFeeStroops: 50_000_000,
+      dailyBudgetStroops: 1e12,
+      perClientPerHour: 0,
+      sweepPerHour: 1,
+    });
+    const { app, sent } = setup({ pending, meter, getAttestation: async () => att(message(user)) });
+    await post(app, "/v1/mints", { source_domain: DOMAIN.solana, tx_hash: SOL_SIG, recipient: user });
+    expect(await (await post(app, "/v1/mints/sweep", {})).json()).toMatchObject({ tried: 1 });
+    expect(sent).toHaveLength(1);
+    expect(await pending.due(10)).toHaveLength(0);
   });
 
   it("refuses a prepared call whose fee is over the cap", async () => {

@@ -21,6 +21,7 @@ export interface SponsorLimits {
   maxInvokeFeeStroops: number; // per contract call, resource fee included
   dailyBudgetStroops: number; // fees plus reserves, all users
   perClientPerHour: number;
+  sweepPerHour: number; // retries of burns already on record, all users
 }
 
 export const DEFAULT_LIMITS: SponsorLimits = {
@@ -28,6 +29,7 @@ export const DEFAULT_LIMITS: SponsorLimits = {
   maxInvokeFeeStroops: 50_000_000, // 5 XLM
   dailyBudgetStroops: 2_000_000_000, // 200 XLM
   perClientPerHour: 5,
+  sweepPerHour: 60,
 };
 
 const RESERVE_STROOPS = 10_000_000; // 0.5 XLM base reserve per sponsored entry
@@ -41,7 +43,7 @@ export const sponsorCost = (kind: SponsorKind, feeStroops: number) =>
 
 /** Anything that can charge a sponsored action. Throws SponsorPolicyError when over a limit. */
 export interface Meter {
-  charge(clientId: string, kind: SponsorKind, feeStroops: number): void | Promise<void>;
+  charge(clientId: string, kind: SponsorKind, feeStroops: number, perHour?: number): void | Promise<void>;
 }
 function fail(why: string): never {
   throw new SponsorPolicyError(why);
@@ -119,7 +121,7 @@ export class SponsorMeter implements Meter {
   }
 
   /** Throws if this client or the day is over its limit; otherwise records the spend. */
-  charge(clientId: string, kind: SponsorKind, feeStroops: number) {
+  charge(clientId: string, kind: SponsorKind, feeStroops: number, perHour = this.limits.perClientPerHour) {
     const t = this.now();
     const today = new Date(t).toISOString().slice(0, 10);
     if (today !== this.day) {
@@ -128,7 +130,7 @@ export class SponsorMeter implements Meter {
     }
     const recent = (this.hits.get(clientId) ?? []).filter((h) => t - h < 3_600_000);
     const counted = countsPerHour(kind);
-    if (counted && recent.length >= this.limits.perClientPerHour) fail("rate limited");
+    if (counted && recent.length >= perHour) fail("rate limited");
     const cost = sponsorCost(kind, feeStroops);
     if (this.spent + cost > this.limits.dailyBudgetStroops) fail("daily budget spent");
     if (counted) recent.push(t);

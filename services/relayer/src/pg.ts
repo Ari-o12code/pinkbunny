@@ -15,11 +15,11 @@ export const pgReplay = (sql: Sql): Replay => ({
 
 // One locked database call checks the client's hour and the day's budget, then records the spend.
 export const pgMeter = (sql: Sql, limits = DEFAULT_LIMITS): Meter => ({
-  async charge(clientId, kind, feeStroops) {
+  async charge(clientId, kind, feeStroops, perHour = limits.perClientPerHour) {
     const cost = sponsorCost(kind, feeStroops);
     const [r] = countsPerHour(kind)
       ? await sql<{ result: string }[]>`
-          select pinkbunny.sponsor_charge(${clientId}, ${cost}, ${limits.perClientPerHour}, ${limits.dailyBudgetStroops}) as result`
+          select pinkbunny.sponsor_charge(${clientId}, ${cost}, ${perHour}, ${limits.dailyBudgetStroops}) as result`
       : await sql<
           { result: string }[]
         >`select pinkbunny.sponsor_spend(${cost}, ${limits.dailyBudgetStroops}) as result`;

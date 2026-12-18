@@ -62,7 +62,13 @@ describe("sponsor meter", () => {
   it("limits each client per hour and resets after an hour", () => {
     let t = Date.parse("2026-12-16T10:00:00Z");
     const m = new SponsorMeter(
-      { maxFeeStroops: 1000, maxInvokeFeeStroops: 1000, dailyBudgetStroops: 1e12, perClientPerHour: 2 },
+      {
+        maxFeeStroops: 1000,
+        maxInvokeFeeStroops: 1000,
+        dailyBudgetStroops: 1e12,
+        perClientPerHour: 2,
+        sweepPerHour: 0,
+      },
       () => t,
     );
     m.charge("a", "invoke", 100);
@@ -79,6 +85,7 @@ describe("sponsor meter", () => {
       maxInvokeFeeStroops: 1000,
       dailyBudgetStroops: 1000,
       perClientPerHour: 1,
+      sweepPerHour: 0,
     });
     m.charge("a", "payment", 100);
     m.charge("a", "payment", 100);
@@ -92,7 +99,13 @@ describe("sponsor meter", () => {
   it("stops at the daily budget and resets the next day", () => {
     let t = Date.parse("2026-12-16T23:00:00Z");
     const m = new SponsorMeter(
-      { maxFeeStroops: 1000, maxInvokeFeeStroops: 1000, dailyBudgetStroops: 25_000_000, perClientPerHour: 99 },
+      {
+        maxFeeStroops: 1000,
+        maxInvokeFeeStroops: 1000,
+        dailyBudgetStroops: 25_000_000,
+        perClientPerHour: 99,
+        sweepPerHour: 0,
+      },
       () => t,
     );
     m.charge("a", "account", 100); // two reserves
