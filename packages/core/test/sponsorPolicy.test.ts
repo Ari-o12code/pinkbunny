@@ -73,6 +73,22 @@ describe("sponsor meter", () => {
     expect(() => m.charge("a", "invoke", 100)).not.toThrow();
   });
 
+  it("leaves payment fee bumps out of the hourly count but inside the budget", () => {
+    const m = new SponsorMeter({
+      maxFeeStroops: 1000,
+      maxInvokeFeeStroops: 1000,
+      dailyBudgetStroops: 1000,
+      perClientPerHour: 1,
+    });
+    m.charge("a", "payment", 100);
+    m.charge("a", "payment", 100);
+    m.charge("a", "invoke", 100);
+    expect(() => m.charge("a", "invoke", 100)).toThrow("rate limited");
+    m.charge("a", "payment", 100);
+    expect(m.spentToday).toBe(400);
+    expect(() => m.charge("a", "payment", 700)).toThrow("daily budget spent");
+  });
+
   it("stops at the daily budget and resets the next day", () => {
     let t = Date.parse("2026-12-16T23:00:00Z");
     const m = new SponsorMeter(

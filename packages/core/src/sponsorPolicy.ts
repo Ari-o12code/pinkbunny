@@ -32,6 +32,8 @@ export const DEFAULT_LIMITS: SponsorLimits = {
 
 const RESERVE_STROOPS = 10_000_000; // 0.5 XLM base reserve per sponsored entry
 export type SponsorKind = "account" | "invoke" | "payment";
+/** Payment fee bumps are small, so only the day's budget limits them, not the client's hour. */
+export const countsPerHour = (kind: SponsorKind) => kind !== "payment";
 
 /** Stroops a sponsored action costs: the fee, plus account and trustline reserves when opening. */
 export const sponsorCost = (kind: SponsorKind, feeStroops: number) =>
@@ -125,10 +127,11 @@ export class SponsorMeter implements Meter {
       this.spent = 0;
     }
     const recent = (this.hits.get(clientId) ?? []).filter((h) => t - h < 3_600_000);
-    if (recent.length >= this.limits.perClientPerHour) fail("rate limited");
+    const counted = countsPerHour(kind);
+    if (counted && recent.length >= this.limits.perClientPerHour) fail("rate limited");
     const cost = sponsorCost(kind, feeStroops);
     if (this.spent + cost > this.limits.dailyBudgetStroops) fail("daily budget spent");
-    recent.push(t);
+    if (counted) recent.push(t);
     this.hits.set(clientId, recent);
     this.spent += cost;
   }

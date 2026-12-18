@@ -45,6 +45,12 @@ describe("userMessage", () => {
     expect(userMessage(new RelayerError("Slow down", 429), "pay")).toBe("Too many tries. Wait a minute and try again.");
   });
 
+  it("says the USDC is safe when the hourly fee cover is used up", () => {
+    expect(userMessage(new RelayerError("rate limited", 429), "pay")).toMatch(
+      /Your USDC is safe, so try again later\.$/,
+    );
+  });
+
   it("names a checkout payment", () => {
     expect(userMessage(new RelayerError("submission failed"), "bridge", "Payment")).toMatch(/^Payment didn't finish/);
   });

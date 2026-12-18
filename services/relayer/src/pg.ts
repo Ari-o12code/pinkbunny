@@ -1,6 +1,6 @@
 // Postgres-backed replay guard and sponsor meter, shared by every serverless instance.
 import type { Sql } from "postgres";
-import { DEFAULT_LIMITS, SponsorPolicyError, sponsorCost, type Meter, type Replay } from "@cashout/core";
+import { DEFAULT_LIMITS, SponsorPolicyError, countsPerHour, sponsorCost, type Meter, type Replay } from "@cashout/core";
 import { MAX_TRIES, type PendingMints } from "./app.js";
 
 export const pgReplay = (sql: Sql): Replay => ({
@@ -17,8 +17,12 @@ export const pgReplay = (sql: Sql): Replay => ({
 export const pgMeter = (sql: Sql, limits = DEFAULT_LIMITS): Meter => ({
   async charge(clientId, kind, feeStroops) {
     const cost = sponsorCost(kind, feeStroops);
-    const [r] = await sql<{ result: string }[]>`
-      select pinkbunny.sponsor_charge(${clientId}, ${cost}, ${limits.perClientPerHour}, ${limits.dailyBudgetStroops}) as result`;
+    const [r] = countsPerHour(kind)
+      ? await sql<{ result: string }[]>`
+          select pinkbunny.sponsor_charge(${clientId}, ${cost}, ${limits.perClientPerHour}, ${limits.dailyBudgetStroops}) as result`
+      : await sql<
+          { result: string }[]
+        >`select pinkbunny.sponsor_spend(${cost}, ${limits.dailyBudgetStroops}) as result`;
     if (r?.result !== "ok") throw new SponsorPolicyError(r?.result ?? "meter unavailable");
   },
 });

@@ -364,7 +364,8 @@ export function createApp(d: RelayerDeps) {
 
     const m = { sourceDomain, txHash, recipient };
     const r = await mint(m, d.clientId(c));
-    if (r.status === 202 || r.status === 502) await d.pending?.add(m).catch((e) => logged("pending add", e));
+    if (r.status === 202 || r.status === 429 || r.status === 502)
+      await d.pending?.add(m).catch((e) => logged("pending add", e));
     if (r.status === 200 || r.status === 409) await d.pending?.done(txHash).catch((e) => logged("pending done", e));
     return c.json(r.body, r.status);
   });

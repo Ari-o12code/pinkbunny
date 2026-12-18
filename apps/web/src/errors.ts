@@ -21,7 +21,10 @@ export function userMessage(e: unknown, stage?: string, what = "Payout"): string
   if (e instanceof UserError) return e.message;
   const code = walletCode(e);
   if (code !== undefined) return WALLET[code]!;
-  if ((e as { status?: number } | null)?.status === 429) return "Too many tries. Wait a minute and try again.";
+  const limited = e as { status?: number; message?: string } | null;
+  if (limited?.status === 429 && (limited.message === "rate limited" || limited.message === "daily budget spent"))
+    return "You've sent a lot of transfers for now. Your USDC is safe, so try again later.";
+  if (limited?.status === 429) return "Too many tries. Wait a minute and try again.";
   return stage && MOVED.has(stage)
     ? `${what} didn't finish. Your USDC is safe, so try again to send it.`
     : "Something went wrong. Nothing left your wallet.";
