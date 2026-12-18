@@ -15,6 +15,7 @@ export * from "./solanaToken.js";
 export * from "./sponsorPolicy.js";
 export * from "./payoutAccount.js";
 export * from "./rateLimit.js";
+export * from "./clientError.js";
 export * from "./signatures.js";
 export * from "./testRates.js";
 export * from "./escrow.js";

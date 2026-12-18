@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Account, Keypair, Operation, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Keypair, Operation, TransactionBuilder, WebAuth, type Transaction } from "@stellar/stellar-sdk";
 import { testnetUsdc } from "@cashout/core/src/sponsor";
 import { STELLAR } from "@cashout/core/src/constants";
 import { signedBy } from "@cashout/core/src/signatures";
 import { payFromWallet, quoteXlm, usdcBalance } from "../src/services/stellarPay";
 
 const freighter = vi.hoisted(() => ({
+  isConnected: vi.fn(),
   requestAccess: vi.fn(),
   getNetworkDetails: vi.fn(),
   signTransaction: vi.fn(),
@@ -73,8 +74,38 @@ describe("paying from a Stellar wallet", () => {
 });
 
 describe("Freighter", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    freighter.isConnected.mockResolvedValue({ isConnected: true });
+  });
   const user = Keypair.random();
+  const signsLikeFreighter = () =>
+    freighter.signTransaction.mockImplementation(async (xdr: string) => {
+      const tx = TransactionBuilder.fromXDR(xdr, STELLAR.passphrase) as Transaction;
+      tx.sign(user);
+      return { signedTxXdr: tx.toXDR(), signerAddress: user.publicKey() };
+    });
+
+  it("says Freighter is missing instead of waiting on a prompt that never opens", async () => {
+    freighter.isConnected.mockResolvedValue({ isConnected: false });
+    await expect(connectFreighter()).rejects.toThrow("isn't installed");
+    expect(freighter.requestAccess).not.toHaveBeenCalled();
+  });
+
+  it("signs an anchor's sign-in challenge so the anchor accepts it", async () => {
+    freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });
+    freighter.getNetworkDetails.mockResolvedValue({ networkPassphrase: STELLAR.passphrase });
+    signsLikeFreighter();
+    const server = Keypair.random();
+    const home = "www.pinkbunny.app";
+    const challenge = WebAuth.buildChallengeTx(server, user.publicKey(), home, 300, STELLAR.passphrase, home);
+    const tx = TransactionBuilder.fromXDR(challenge, STELLAR.passphrase) as Transaction;
+    await (await connectFreighter()).signTx(tx);
+    const signers = [{ key: user.publicKey(), weight: 1, type: "ed25519_public_key" }] as never;
+    expect(
+      WebAuth.verifyChallengeTxThreshold(tx.toXDR(), server.publicKey(), STELLAR.passphrase, 1, signers, home, home),
+    ).toEqual([user.publicKey()]);
+  });
 
   it("refuses a wallet on another network", async () => {
     freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });

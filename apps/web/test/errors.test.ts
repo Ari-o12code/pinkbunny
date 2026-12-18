@@ -2,11 +2,20 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { AnchorError } from "@cashout/core/src/anchor";
-import { userMessage } from "../src/errors";
+import { UPDATED, userMessage } from "../src/errors";
 import { RelayerError } from "../src/services/relayer";
 import { UserError } from "../src/userError";
 
 describe("userMessage", () => {
+  it("asks for a reload when the site changed under an open tab", () => {
+    const stale = new TypeError(
+      "Failed to fetch dynamically imported module: https://www.pinkbunny.app/assets/live-x.js",
+    );
+    expect(userMessage(stale)).toBe(UPDATED);
+    expect(userMessage(stale, "connect")).toBe(UPDATED);
+    expect(userMessage(stale, "bridge")).not.toBe(UPDATED);
+  });
+
   it("keeps our own plain messages", () => {
     expect(userMessage(new UserError("Not enough devnet USDC in this wallet"), "send")).toBe(
       "Not enough devnet USDC in this wallet",

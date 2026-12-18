@@ -49,6 +49,8 @@ if (host) {
   process.env.VITE_RELAYER_URL ??= `https://${host}/relayer`;
 }
 
+process.env.VITE_BUILD ??= (process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7);
+
 /** Writes the commit the site was built from, so checks can wait for a release to go live. */
 const version = (): Plugin => ({
   name: "version",

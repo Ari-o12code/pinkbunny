@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   Account,
   Asset,
@@ -396,5 +396,24 @@ describe("bridge fees", () => {
     expect(await (await setup().app.request("/v1/bridge-fees")).json()).toEqual({ allowance: 0, fast: {} });
     const down = setup({ getBridgeFees: async () => Promise.reject(new Error("iris 503")) });
     expect((await down.app.request("/v1/bridge-fees")).status).toBe(502);
+  });
+});
+
+describe("client error reports", () => {
+  it("logs a masked line, stores nothing and stops logging past the limit", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { app } = setup();
+    const g = Keypair.random().publicKey();
+    const send = () =>
+      app.request("/v1/client-errors", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stage: "details", wallet: "Freighter", message: `token 400 for ${g}` }),
+      });
+    for (let i = 0; i < 12; i++) expect((await send()).status).toBe(204);
+    expect(warn).toHaveBeenCalledTimes(10);
+    expect(String(warn.mock.calls[0][0])).toContain("token 400");
+    expect(String(warn.mock.calls[0][0])).not.toContain(g);
+    warn.mockRestore();
   });
 });

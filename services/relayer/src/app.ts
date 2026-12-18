@@ -12,6 +12,7 @@ import {
 import {
   DOMAIN,
   RateLimiter,
+  clientReport,
   ReplayGuard,
   SOURCES,
   STELLAR,
@@ -107,6 +108,7 @@ export function createApp(d: RelayerDeps) {
   const maxAmount = d.maxAmount ?? 5_000_000_000n;
   const builds = new RateLimiter(10, 60_000);
   const lookups = new RateLimiter(60, 60_000);
+  const reports = new RateLimiter(10, 60_000);
 
   const logged = (what: string, e: unknown) => console.error(`${what}: ${e instanceof Error ? e.message : e}`);
   const bad = (c: Context, error: string, status: 400 | 404 | 409 | 422 | 429 | 502 = 400) => c.json({ error }, status);
@@ -138,6 +140,12 @@ export function createApp(d: RelayerDeps) {
     await next();
     if (allowed) c.header("Access-Control-Allow-Origin", origin);
     c.header("Vary", "Origin");
+  });
+
+  // Errors the page shows as one plain line, logged masked so a failure can be traced. Nothing is stored.
+  app.post("/v1/client-errors", async (c) => {
+    if (reports.allow(d.clientId(c))) console.warn(`client error ${clientReport(await body(c))}`);
+    return c.body(null, 204);
   });
 
   // Step 1: the relayer builds the opening transaction. The user signs it on their device.

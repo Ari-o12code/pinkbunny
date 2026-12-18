@@ -7,6 +7,7 @@ import { FeeInfo } from "./FeeInfo";
 import { TxLink } from "./TxLink";
 import { steps } from "./stages";
 import { userMessage } from "./errors";
+import { reportError } from "./services/report";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { formatFee, parseUsdc } from "./validate";
@@ -74,6 +75,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
       update({ at: stages.length, hash: r.hash, received: r.received, note: "", endAt: Date.now() });
       onEvent?.({ event: "paid", tx: r.hash });
     } catch (e) {
+      reportError(e, current, chain.wallet);
       update({ error: userMessage(e, current, "Payment") });
       onEvent?.({ event: "error" });
     }

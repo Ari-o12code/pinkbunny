@@ -15,6 +15,7 @@ import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@ca
 import { FeeInfo } from "./FeeInfo";
 import { steps } from "./stages";
 import { userMessage } from "./errors";
+import { reportError } from "./services/report";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
@@ -237,6 +238,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       lastSendStore().clear();
       onEvent?.({ event: "done" });
     } catch (e) {
+      reportError(e, current, chain.wallet);
       update({ error: userMessage(e, current), confirming: false });
       onEvent?.({ event: "error" });
     }
@@ -304,6 +306,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       lastSendStore().clear();
       onEvent?.({ event: "done" });
     } catch (e) {
+      reportError(e, current, chain.wallet);
       popup?.close();
       update({ error: userMessage(e, current) });
       onEvent?.({ event: "error" });

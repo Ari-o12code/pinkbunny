@@ -17,8 +17,14 @@ function walletCode(e: unknown): number | undefined {
   return undefined;
 }
 
+// Browsers word a failed lazy load differently. It means the site changed under an open tab.
+const STALE = /dynamically imported module|importing a module script failed|failed to fetch dynamically/i;
+export const UPDATED = "PinkBunny was just updated. Reload the page and try again.";
+
 export function userMessage(e: unknown, stage?: string, what = "Payout"): string {
   if (e instanceof UserError) return e.message;
+  if (!(stage && MOVED.has(stage)) && STALE.test(String((e as { message?: unknown } | null)?.message ?? "")))
+    return UPDATED;
   const code = walletCode(e);
   if (code !== undefined) return WALLET[code]!;
   const limited = e as { status?: number; message?: string } | null;
