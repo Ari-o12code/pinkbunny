@@ -1,7 +1,7 @@
 // Network wiring shared by the local and hosted relayer. Secrets come from the environment.
 import { Account, Horizon, Keypair, NotFoundError, rpc } from "@stellar/stellar-sdk";
 import { IRIS_SANDBOX, STELLAR, fetchBridgeFees, type IrisMessage } from "@cashout/core";
-import type { RelayerDeps } from "./app.js";
+import { StaleSequenceError, type RelayerDeps } from "./app.js";
 
 type Env = Record<string, string | undefined>;
 const list = (v: string | undefined) =>
@@ -44,6 +44,8 @@ export function networkDeps(env: Env, clientId: RelayerDeps["clientId"]): Omit<R
     // Waits for the ledger so callers never spend funds a pending invoke has not delivered yet.
     sendInvoke: async (tx) => {
       const r = await soroban.sendTransaction(tx);
+      if (r.status === "TRY_AGAIN_LATER" || r.errorResult?.result.type === "txBadSeq")
+        throw new StaleSequenceError("sponsor sequence taken");
       if (r.status === "ERROR") throw new Error(`invoke rejected: ${r.errorResult?.toXDR("base64") ?? "unknown"}`);
       for (let i = 0; i < 25; i++) {
         await new Promise((ok) => setTimeout(ok, 1_000));

@@ -22,7 +22,7 @@ import {
   toHex,
   type IrisMessage,
 } from "@cashout/core";
-import { createApp, memoryPending, type RelayerDeps } from "../src/app.js";
+import { StaleSequenceError, createApp, memoryPending, type RelayerDeps } from "../src/app.js";
 
 const sponsor = Keypair.random();
 const fwd = contractToBytes32(STELLAR.cctpForwarder);
@@ -234,6 +234,37 @@ describe("mints", () => {
     expect((await post(app, "/v1/mints", body)).status).toBe(502);
     fail = false;
     expect((await post(app, "/v1/mints", body)).status).toBe(200);
+  });
+
+  it("builds the mint again when another sponsor transaction took its sequence number", async () => {
+    let stale = 1;
+    const sequences: string[] = [];
+    const { app } = setup({
+      getAttestation: async () => att(message(user)),
+      retryPauseMs: 0,
+      sendInvoke: async (tx) => {
+        sequences.push((tx as Transaction).sequence);
+        if (stale-- > 0) throw new StaleSequenceError("taken");
+        return "invoke-hash";
+      },
+    });
+    const body = { source_domain: DOMAIN.solana, tx_hash: SOL_SIG, recipient: user };
+    expect((await post(app, "/v1/mints", body)).status).toBe(200);
+    expect(sequences).toEqual(["101", "102"]);
+
+    stale = 9;
+    const busy = setup({
+      getAttestation: async () => att(message(user)),
+      retryPauseMs: 0,
+      sendInvoke: async () => {
+        if (stale-- > 0) throw new StaleSequenceError("taken");
+        return "invoke-hash";
+      },
+    });
+    expect((await post(busy.app, "/v1/mints", body)).status).toBe(502);
+    expect(stale).toBe(5);
+    stale = 0;
+    expect((await post(busy.app, "/v1/mints", body)).status).toBe(200);
   });
 
   it("keeps a late mint and finishes it from the sweep once", async () => {

@@ -35,6 +35,9 @@ import {
   type Replay,
 } from "@cashout/core";
 
+/** Another sponsor transaction took this sequence number, so nothing landed and a rebuild is safe. */
+export class StaleSequenceError extends Error {}
+
 export interface RelayerDeps {
   sponsor: Keypair;
   loadSponsor(): Promise<Account>;
@@ -57,6 +60,7 @@ export interface RelayerDeps {
   /** The user's account with its current sequence, or null if it is not open. */
   loadAccount?(id: string): Promise<Account | null>;
   pending?: PendingMints;
+  retryPauseMs?: number;
 }
 
 export interface PendingMint {
@@ -340,26 +344,39 @@ export function createApp(d: RelayerDeps) {
     if (check.parsed.burn.amount < minAmount) return { status: 422, body: { error: "amount under minimum" } };
     if (!(await replay.claim(check.key))) return { status: 409, body: { error: "already relayed" } };
 
-    try {
-      const tx = new TransactionBuilder(await d.loadSponsor(), { fee: "100", networkPassphrase: passphrase })
-        .addOperation(mintAndForwardOp(att.message, att.attestation))
-        .setTimeout(120)
-        .build();
-      const prepared = await d.prepare(tx);
-      checkSponsoredInvoke(prepared);
-      await meter.charge(client, "invoke", Number(prepared.fee), perHour);
-      prepared.sign(d.sponsor);
-      const hash = await d.sendInvoke(prepared);
-      return { status: 200, body: { status: "submitted", hash, amount: check.netAmount.toString() } };
-    } catch (e) {
-      await replay.release(check.key);
-      if (e instanceof SponsorPolicyError) {
-        const limited = e.message === "rate limited" || e.message === "daily budget spent";
-        return { status: limited ? 429 : 400, body: { error: e.message } };
+    let charged = false;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const tx = new TransactionBuilder(await d.loadSponsor(), { fee: "100", networkPassphrase: passphrase })
+          .addOperation(mintAndForwardOp(att.message, att.attestation))
+          .setTimeout(120)
+          .build();
+        const prepared = await d.prepare(tx);
+        checkSponsoredInvoke(prepared);
+        if (!charged) await meter.charge(client, "invoke", Number(prepared.fee), perHour);
+        charged = true;
+        prepared.sign(d.sponsor);
+        const hash = await d.sendInvoke(prepared);
+        return { status: 200, body: { status: "submitted", hash, amount: check.netAmount.toString() } };
+      } catch (e) {
+        if (e instanceof StaleSequenceError && attempt < 4) {
+          console.warn(`mint retry ${attempt}: sponsor sequence taken`);
+          await new Promise((ok) => setTimeout(ok, d.retryPauseMs ?? 3_000));
+          continue;
+        }
+        return mintFailed(e, check.key);
       }
-      logged("mint submit", e);
-      return { status: 502, body: { error: "mint submission failed" } };
     }
+  };
+
+  const mintFailed = async (e: unknown, key: string): Promise<MintResult> => {
+    await replay.release(key);
+    if (e instanceof SponsorPolicyError) {
+      const limited = e.message === "rate limited" || e.message === "daily budget spent";
+      return { status: limited ? 429 : 400, body: { error: e.message } };
+    }
+    logged("mint submit", e);
+    return { status: 502, body: { error: "mint submission failed" } };
   };
 
   // Mint: the relayer reads the attested message from Circle itself and checks it before paying.
