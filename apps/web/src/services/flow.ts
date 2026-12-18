@@ -186,8 +186,8 @@ export const bridgeTime = (plan: BridgePlan, chain: string) =>
 
 export const bridgeNote = (plan: BridgePlan, chain: string) =>
   plan.fast
-    ? `Circle confirms the fast transfer, which takes ${bridgeTime(plan, chain)} on testnet`
-    : `Fast transfer is unavailable right now, so Circle confirms a standard transfer, which takes ${bridgeTime(plan, chain)} on testnet`;
+    ? `Moving your USDC, ${bridgeTime(plan, chain)}`
+    : `Fast transfer is busy, so this takes ${bridgeTime(plan, chain)}`;
 
 /** Moves USDC from the source chain onto the user's Stellar account. `net` is what must arrive. */
 async function bridgeIn(
@@ -205,11 +205,11 @@ async function bridgeIn(
   const held = await heldUnits(deps, account);
   const gross = burnFor(held, want, planned.maxFee);
   if (gross === 0n) {
-    on.note("Using the USDC already on your PinkBunny account");
+    on.note("Using USDC already on your account");
     on.held?.();
     return;
   }
-  if (held > 0n) on.note("Using the USDC already on your PinkBunny account, and sending the rest");
+  if (held > 0n) on.note("Using your waiting USDC, sending the rest");
   const plan = await burnPlan(deps, chain, gross, planned);
   const burnTx = await source.burn(gross, account, plan);
   deps.burns?.save({ chain, tx: burnTx, account, at: deps.now() });
@@ -270,7 +270,7 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
   });
   if (q.popup && !q.popup.closed) q.popup.location.href = w.url;
   else on.detailsUrl(w.url);
-  on.note("Finish the payout details in the window that opened");
+  on.note("Finish your details in the new window");
   const ready = await waitFor(
     w,
     (s) => s.status === "pending_user_transfer_start",
@@ -291,7 +291,7 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
     hash = await deps.payFromWallet(signer, payout);
   }
   on.tx?.("stellar", hash);
-  on.note(`Stellar payment ${hash.slice(0, 8)}… sent`);
+  on.note("Paid on Stellar");
 
   on.stage("payout");
   return waitFor(
@@ -349,7 +349,7 @@ export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps,
   const locked = await run.lock(lockTx);
 
   on.stage("payout");
-  on.note("The liquidity provider sees your locked USDC and pays your bank");
+  on.note("A provider is paying your bank");
   const deadlineMs = (locked.deadline ?? 0) * 1000 || deps.now() + 3600_000;
   const paid = await p2pWait(run, (s) => s.status === "completed" || s.chain_state === "Refunded", deps, deadlineMs);
   if (!paid || paid.chain_state === "Refunded") {
@@ -359,7 +359,7 @@ export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps,
   }
 
   on.stage("confirm");
-  on.note("Check your bank. Confirm only once the money is there.");
+  on.note("Check your bank, then confirm");
   await on.confirmArrival();
   await deps.escrow(signer, policy, { fn: "release", order_id: paid.order_id! });
   const released = await p2pWait(run, (s) => s.chain_state === "Released", deps, deps.now() + P2P_MARGIN_MS);

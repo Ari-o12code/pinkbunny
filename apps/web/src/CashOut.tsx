@@ -202,7 +202,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
     if (popup) {
       popup.opener = null;
       popup.document.title = "Payout details";
-      popup.document.body.textContent = "Getting your payout details ready…";
+      popup.document.body.textContent = "Loading your payout form…";
     }
     const stages = stagesFor(chain.kind);
     setRun({
