@@ -199,10 +199,19 @@ async function main() {
   if (OWN_WALLET) await payFromOwnWallet(user, t);
   else await payRelayed(payer, user, t);
 
+  // Retries a slow read as the site does, and counts each one.
+  let slow = 0;
   for (let i = 0; i < 40 && t.status !== "completed" && t.status !== "error"; i++) {
     await sleep(3000);
-    t = await sep24Transaction(toml, token, id);
+    try {
+      t = await sep24Transaction(toml, token, id);
+    } catch (e) {
+      const code = (e as { status?: number }).status;
+      if (code === undefined || code < 500) throw e;
+      slow++;
+    }
   }
+  if (slow) log(`E8 ${slow} status read(s) answered 5xx and were retried`);
   log(
     `E8 ${CURRENCY} status ${t.status}, ${t.amount_out ?? "?"} out, payout ref ${t.external_transaction_id?.split("-")[0] ?? "none"}: ${t.message ?? ""}`,
   );

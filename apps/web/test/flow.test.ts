@@ -23,7 +23,7 @@ const READY: Status = {
   withdraw_memo_type: "text",
 };
 
-function deps(statuses: Status[], p2p: P2pStatus[] = [], fees: BridgeFees | null = null) {
+function deps(statuses: (Status | Error)[], p2p: P2pStatus[] = [], fees: BridgeFees | null = null) {
   const calls: string[] = [];
   let i = 0;
   let j = 0;
@@ -45,7 +45,15 @@ function deps(statuses: Status[], p2p: P2pStatus[] = [], fees: BridgeFees | null
     openAccount: async (s) => calls.push(`open:${s.publicKey()}`),
     startWithdrawal: async (q) => (
       calls.push(`start:${q.domain}:${q.signer.publicKey()}:${q.amount}:${q.currency}`),
-      { id: "w1", url: "https://anchor.test/form", status: async () => statuses[Math.min(i++, statuses.length - 1)] }
+      {
+        id: "w1",
+        url: "https://anchor.test/form",
+        status: async () => {
+          const s = statuses[Math.min(i++, statuses.length - 1)];
+          if (s instanceof Error) throw s;
+          return s;
+        },
+      }
     ),
     requestMint: async (q) => (
       calls.push(`mint:${q.source_domain}:${q.tx_hash}:${q.recipient}`),
@@ -265,6 +273,18 @@ describe("cash-out flow", () => {
     await expect(runCashOut({ ...base, chain: { id: "stellar", kind: "native" } }, d, progress().on)).rejects.toThrow(
       /didn't go through/,
     );
+  });
+
+  it("keeps waiting through a slow anchor, but stops when it refuses", async () => {
+    const slow = Object.assign(new Error("transaction 504"), { status: 504 });
+    const ok = deps([READY, slow, { status: "completed" }]);
+    await runCashOut({ ...base, chain: { id: "stellar", kind: "native" } }, ok.d, progress().on);
+    expect(ok.calls).toContain("wallet-pay:GFREIGHTER:25.0000000");
+    const refused = Object.assign(new Error("transaction 404"), { status: 404 });
+    const no = deps([READY, refused]);
+    await expect(
+      runCashOut({ ...base, chain: { id: "stellar", kind: "native" } }, no.d, progress().on),
+    ).rejects.toThrow("transaction 404");
   });
 
   it("reads amounts and payment details from the anchor", () => {

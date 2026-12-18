@@ -42,6 +42,7 @@ export interface AnchorDeps {
   now?: () => number;
   /** Catches up on incoming payments before a status read. Hosted runs have no stream. */
   sync?: () => Promise<void>;
+  syncWaitMs?: number;
   /** Finishes or refunds transfers that stopped partway. Throttled by the caller. */
   recover?: () => Promise<unknown>;
   rail?: Rail;
@@ -105,7 +106,14 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   const now = deps.now ?? (() => Date.now());
   const server = cfg.signingKey.publicKey();
   const iss = `${cfg.baseUrl}/auth`;
-  const catchUp = () => deps.sync?.().catch(() => undefined);
+  // Status reads wait a few seconds at most for new payments; the rest is picked up on the next read.
+  const catchUp = async () => {
+    if (!deps.sync) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = new Promise<void>((done) => (timer = setTimeout(done, deps.syncWaitMs ?? 5000)));
+    await Promise.race([deps.sync().catch(() => undefined), wait]);
+    clearTimeout(timer);
+  };
   const authLimit = new RateLimiter(20, 60_000, now);
   const writeLimit = new RateLimiter(10, 60_000, now);
   const rail = deps.rail ?? simulatedRail;

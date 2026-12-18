@@ -116,7 +116,16 @@ async function waitFor(
   late: string,
 ): Promise<Status> {
   for (let waited = 0; waited <= limitMs; waited += POLL_MS) {
-    const s = await w.status();
+    const s = await w.status().catch((e: unknown) => {
+      // A slow or briefly down anchor is retried; a refusal is not.
+      const code = (e as { status?: unknown }).status;
+      if (typeof code === "number" && code < 500) throw e;
+      return null;
+    });
+    if (!s) {
+      await deps.sleep(POLL_MS);
+      continue;
+    }
     if (s.status === "error" || s.status === "expired" || s.status === "refunded")
       throw new UserError(
         s.status === "refunded"

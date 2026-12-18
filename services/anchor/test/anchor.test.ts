@@ -194,6 +194,18 @@ describe("SEP-24 withdraw", () => {
     expect(r.status).toBe(400);
   });
 
+  it("answers a status read even while catching up on payments is slow", async () => {
+    const store = new MemoryStore();
+    const app = createApp(
+      { homeDomain: HOME, baseUrl: BASE, signingKey: serverKey, jwtSecret: SECRET, distributionAccount: dist },
+      { store, loadAccount: async () => null, sync: () => new Promise(() => undefined), syncWaitMs: 20 },
+    );
+    const token = await login(app, Keypair.random());
+    const { id } = (await (await start(app, token, { asset_code: "USDC", amount: "1" })).json()) as { id: string };
+    const r = await app.request(`/sep24/transaction?id=${id}`, { headers: auth(token) });
+    expect(r.status).toBe(200);
+  });
+
   it("takes a prefilled US dollar withdrawal at the 1:1 reference rate", async () => {
     const { app } = setup();
     const token = await login(app, Keypair.random());
