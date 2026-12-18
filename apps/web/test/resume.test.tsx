@@ -152,8 +152,15 @@ describe("waiting USDC", () => {
 
 describe("waiting banner", () => {
   it("shows waiting USDC, rounded down, and nothing when there is none", () => {
-    expect(renderToStaticMarkup(<Waiting held={0.123456} />)).toContain("0.1234 USDC waiting");
+    expect(renderToStaticMarkup(<Waiting held={0.123456} />)).toContain("0.1234 USDC from an earlier send");
     expect(renderToStaticMarkup(<Waiting held="resuming" />)).toContain("Finishing your last transfer");
     expect(renderToStaticMarkup(<Waiting held={0} />)).toBe("");
+  });
+
+  it("says which send the USDC came from and offers to finish the payout", () => {
+    const html = renderToStaticMarkup(<Waiting held={0.09999} from="Ethereum" onFinish={() => undefined} />);
+    expect(html).toContain("0.0999 USDC from your Ethereum send reached Stellar, but the payout didn&#x27;t finish");
+    expect(html).toContain("Finish the payout");
+    expect(renderToStaticMarkup(<Waiting held={0.5} />)).not.toContain("<button");
   });
 });

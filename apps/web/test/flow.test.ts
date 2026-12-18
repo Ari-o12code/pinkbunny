@@ -3,6 +3,7 @@ import type { TxSigner } from "@cashout/core/src/anchor";
 import type { P2pStatus } from "@cashout/core/src/p2pClient";
 import { planBridge, type BridgeFees } from "@cashout/core/src/bridgeFee";
 import {
+  HELD_SHORT,
   NOT_ARRIVED,
   payoutFrom,
   runCashOut,
@@ -177,6 +178,26 @@ describe("cash-out flow", () => {
     expect(calls.at(-1)).toBe("pay:GDEVICE:25.0000000:m1");
   });
 
+  it("pays out waiting USDC with no wallet, account opening or bridge", async () => {
+    const { d, calls, ledger } = deps([READY, { status: "completed" }]);
+    ledger.held = 25;
+    const p = progress();
+    let held = false;
+    await runCashOut({ ...base, chain: { id: "held", kind: "held" } }, d, { ...p.on, held: () => (held = true) });
+    expect(held).toBe(true);
+    expect(p.stages).toEqual(["details", "pay", "payout"]);
+    expect(calls).toEqual(["start:anchor.test:GDEVICE:25:NGN", "pay:GDEVICE:25.0000000:m1"]);
+  });
+
+  it("stops before the payout form when the waiting USDC is short", async () => {
+    const { d, calls, ledger } = deps([READY]);
+    ledger.held = 24.5;
+    await expect(runCashOut({ ...base, chain: { id: "held", kind: "held" } }, d, progress().on)).rejects.toThrow(
+      HELD_SHORT,
+    );
+    expect(calls).toEqual([]);
+  });
+
   it("sends only what the account still needs, and checks the wallet for that much", async () => {
     const { d, calls, ledger } = deps([READY, { status: "completed" }]);
     ledger.held = 20;
@@ -293,6 +314,16 @@ describe("P2P cash-out", () => {
       "burn:25000000:GDEVICE",
       "mint:6:0xburn:GDEVICE",
     ]);
+  });
+
+  it("locks waiting USDC from the device key without swapping", async () => {
+    const { d, calls, ledger } = deps([], [paid, { ...paid, chain_state: "Released" }]);
+    ledger.held = 25;
+    await runP2p({ ...base, chain: { id: "held", kind: "held" } }, d, {
+      ...progress().on,
+      confirmArrival: confirm(calls),
+    });
+    expect(calls.slice(0, 2)).toEqual(["p2p:GDEVICE:25:undefined", "escrow:GDEVICE:open:25"]);
   });
 
   it("refunds when the provider misses the deadline", async () => {

@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { units6ToString } from "@cashout/core/src/amount";
 import type { Bank } from "@cashout/core/src/p2pClient";
-import { SOURCE_DOMAIN, bridgeTime, runCashOut, runP2p, stagesFor, type StageId } from "./services/flow";
+import {
+  SOURCE_DOMAIN,
+  bridgeTime,
+  runCashOut,
+  runP2p,
+  stagesFor,
+  type SourceKind,
+  type StageId,
+} from "./services/flow";
+import { lastSendStore } from "./services/lastSend";
 import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { FeeInfo } from "./FeeInfo";
 import { steps } from "./stages";
@@ -33,7 +42,13 @@ const stepOf = (id: StageId): StepId =>
   (({ account: "connect", bridge: "send", pay: "payout", confirm: "payout" }) as Partial<Record<StageId, StepId>>)[
     id
   ] ?? (id as StepId);
-const stepLabel = (id: StepId, c: SourceChain, p2p: boolean) =>
+type Source = Omit<SourceChain, "kind"> & { kind: SourceKind };
+const HELD: Source = { id: "held", label: "your PinkBunny account", wallet: "PinkBunny", kind: "held" };
+const chainLabel = (id?: string) => CHAINS.find((c) => c.id === id)?.label;
+/** All the waiting USDC, to 6 decimals. */
+const heldAmount = (held: number) => units6ToString(BigInt(Math.floor(held * 1e6 + 1e-3)));
+
+const stepLabel = (id: StepId, c: Source, p2p: boolean) =>
   ({
     connect: `Connect ${c.wallet}`,
     details: "Add your payout details",
@@ -83,8 +98,10 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const [waiting, setWaiting] = useState<number | "resuming">(0);
   const arrived = useRef<(() => void) | null>(null);
   const askedP2p = useRef(false);
+  // Paying out USDC already on the device account instead of sending more.
+  const [fromHeld, setFromHeld] = useState(false);
   const route = ROUTES.find((r) => r.id === routeId)!;
-  const chain = CHAINS.find((c) => c.id === chainId)!;
+  const chain: Source = fromHeld ? HELD : CHAINS.find((c) => c.id === chainId)!;
 
   useEffect(() => {
     if (!route.p2p || !route.anchor || askedP2p.current) return;
@@ -127,13 +144,43 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const amountErr = amountError(amount, route.currency);
   const pickRoute = (r: Route) => {
     setRouteId(r.id);
-    if (!preset.lock && amountError(amount, r.currency)) setAmount(defaultAmount(r.currency));
+    if (!preset.lock && !fromHeld && amountError(amount, r.currency)) setAmount(defaultAmount(r.currency));
   };
   const accountErr = accountError(route.currency, account);
   const bankErr = route.p2p && banks.length && !banks.some((b) => b.code === bankCode) ? "Pick your bank" : "";
   const valid = !amountErr && !accountErr && !bankErr;
 
+  const last = useMemo(() => lastSendStore().load(), []);
+  /** Fills the form from the last unfinished cash-out and pays it out with the waiting USDC. */
+  const finishHeld = () => {
+    if (typeof waiting !== "number" || waiting <= 0) return;
+    const r = ROUTES.find((x) => x.id === last?.routeId) ?? route;
+    const amt = heldAmount(waiting);
+    const acct = last?.routeId === r.id ? last.account : "";
+    setRouteId(r.id);
+    setAmount(amt);
+    setAccount(acct);
+    if (last?.bankCode) setBankCode(last.bankCode);
+    setFromHeld(true);
+    if (!r.p2p && !amountError(amt, r.currency) && !accountError(r.currency, acct)) setStep("review");
+  };
+  const useWallet = () => {
+    setFromHeld(false);
+    setAmount(defaultAmount(route.currency));
+  };
+
+  const remember = () => {
+    if (chain.kind === "bridge")
+      lastSendStore().save({
+        chain: chain.id,
+        routeId,
+        account: normalizeAccount(account),
+        bankCode: bankCode || undefined,
+      });
+  };
+
   async function startP2p() {
+    remember();
     const stages = stagesFor(chain.kind, true);
     setRun({
       stages,
@@ -187,6 +234,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         },
       );
       update({ at: stages.length, done: true, note: "", endAt: Date.now() });
+      lastSendStore().clear();
       onEvent?.({ event: "done" });
     } catch (e) {
       update({ error: userMessage(e, current), confirming: false });
@@ -204,6 +252,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
       popup.document.title = "Payout details";
       popup.document.body.textContent = "One moment…";
     }
+    remember();
     const stages = stagesFor(chain.kind);
     setRun({
       stages,
@@ -252,6 +301,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         },
       );
       update({ at: stages.length, done: true, note: "", endAt: Date.now() });
+      lastSendStore().clear();
       onEvent?.({ event: "done" });
     } catch (e) {
       popup?.close();
@@ -271,22 +321,33 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             if (valid) setStep("review");
           }}
         >
-          <Waiting held={waiting} />
+          {!fromHeld && (
+            <Waiting held={waiting} from={last ? (chainLabel(last.chain) ?? "") : undefined} onFinish={finishHeld} />
+          )}
           <fieldset>
             <legend>Send from</legend>
-            <div className="chips">
-              {CHAINS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`chip ${c.id === chainId ? "on" : ""}`}
-                  aria-pressed={c.id === chainId}
-                  onClick={() => setChainId(c.id)}
-                >
-                  {c.label}
+            {fromHeld ? (
+              <p className="held">
+                Your waiting USDC on your PinkBunny account.{" "}
+                <button type="button" className="link" onClick={useWallet}>
+                  Send from a wallet instead
                 </button>
-              ))}
-            </div>
+              </p>
+            ) : (
+              <div className="chips">
+                {CHAINS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`chip ${c.id === chainId ? "on" : ""}`}
+                    aria-pressed={c.id === chainId}
+                    onClick={() => setChainId(c.id)}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </fieldset>
           <label>
             You send
@@ -296,7 +357,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
                 maxLength={19}
                 value={amount}
                 aria-invalid={!!amountErr}
-                readOnly={preset.lock}
+                readOnly={preset.lock || fromHeld}
                 onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
               />
               <span>USDC on {chain.label}</span>
@@ -407,7 +468,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             </p>
           )}
           {route.anchor && (!route.p2p || p2pOpen) ? (
-            <button onClick={start}>Confirm in {chain.wallet}</button>
+            <button onClick={start}>{chain.kind === "held" ? "Pay out now" : `Confirm in ${chain.wallet}`}</button>
           ) : (
             <p className="err">
               {p2p === null
@@ -550,13 +611,23 @@ function Receipt({ txs, simulated, currency }: { txs: Run["txs"]; simulated: boo
   );
 }
 
-export function Waiting({ held }: { held: number | "resuming" }) {
+/** `from` is the chain of an unfinished cash-out ("" when unknown); undefined means none is on record. */
+export function Waiting({ held, from, onFinish }: { held: number | "resuming"; from?: string; onFinish?: () => void }) {
   if (held === "resuming") return <p className="waiting">Finishing your last transfer…</p>;
   if (held <= 0) return null;
+  const amt = Math.floor(held * 1e4) / 1e4;
   return (
-    <p className="waiting">
-      You have {Math.floor(held * 1e4) / 1e4} USDC waiting on your PinkBunny account. It's used first when you send from
-      Solana, Base or Ethereum.
-    </p>
+    <div className="waiting">
+      <p>
+        {from === undefined
+          ? `${amt} USDC from an earlier send is on your PinkBunny account.`
+          : `${amt} USDC from your ${from ? `${from} ` : ""}send reached Stellar, but the payout didn't finish. It's safe on your PinkBunny account.`}
+      </p>
+      {onFinish && (
+        <button type="button" className="small" onClick={onFinish}>
+          {from === undefined ? "Cash it out" : "Finish the payout"}
+        </button>
+      )}
+    </div>
   );
 }

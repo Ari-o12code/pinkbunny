@@ -59,7 +59,7 @@ export interface FlowDeps {
 }
 
 export interface CashOut {
-  chain: { id: string; kind: "bridge" | "native" };
+  chain: { id: string; kind: SourceKind };
   anchor: string;
   amount: string;
   currency: string;
@@ -91,8 +91,12 @@ export const SOURCE_DOMAIN: Record<string, number> = {
   ethereum: DOMAIN.ethereumSepolia,
 };
 
-export const stagesFor = (kind: "bridge" | "native", p2p = false): StageId[] => {
+/** Where the USDC comes from: another chain, the user's Stellar wallet, or USDC already on the device account. */
+export type SourceKind = "bridge" | "native" | "held";
+
+export const stagesFor = (kind: SourceKind, p2p = false): StageId[] => {
   const pay: StageId[] = p2p ? ["lock", "payout", "confirm"] : ["pay", "payout"];
+  if (kind === "held") return ["details", ...pay];
   return kind === "native"
     ? ["connect", "details", ...pay]
     : ["connect", "account", "details", "send", "bridge", ...pay];
@@ -140,7 +144,15 @@ export function payoutFrom(s: Status): Payout {
 }
 
 /** Connects the wallets and, for a bridged chain, opens the device's sponsored Stellar account. */
+export const HELD_SHORT = "Your waiting USDC is less than this amount.";
+
 async function connect(q: CashOut, deps: FlowDeps, on: Progress) {
+  if (q.chain.kind === "held") {
+    const signer = await deps.deviceSigner();
+    if ((await heldUnits(deps, signer.publicKey())) < toUnits6(q.amount)) throw new UserError(HELD_SHORT);
+    on.held?.();
+    return { source: undefined, signer };
+  }
   on.stage("connect");
   const bridge = q.chain.kind === "bridge";
   const source = bridge ? await deps.sourceWallet(q.chain.id) : undefined;
@@ -247,6 +259,10 @@ export async function resumeBurn(deps: Pick<FlowDeps, "burns" | "requestMint">):
 const heldUnits = async (deps: FlowDeps, account: string) =>
   BigInt(Math.floor((await deps.usdcHeld(account).catch(() => 0)) * 1e6 + 1e-3));
 
+async function coverFromHeld(deps: FlowDeps, signer: TxSigner, amount: string) {
+  if ((await heldUnits(deps, signer.publicKey())) < toUnits6(amount)) throw new UserError(HELD_SHORT);
+}
+
 /** The mint is only sent when the relayer answers, so wait until the USDC shows before spending it. */
 async function arrival(deps: FlowDeps, account: string, want: bigint) {
   const until = deps.now() + ARRIVAL_WAIT_MS;
@@ -282,8 +298,9 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
   const payout = payoutFrom(ready);
 
   let hash: string;
-  if (source) {
-    await bridgeIn(source, q.chain.id, payout.amount, q.plan ?? STANDARD_PLAN, signer, deps, on);
+  if (source || q.chain.kind === "held") {
+    if (source) await bridgeIn(source, q.chain.id, payout.amount, q.plan ?? STANDARD_PLAN, signer, deps, on);
+    else await coverFromHeld(deps, signer, payout.amount);
     on.stage("pay");
     hash = await deps.payAnchor(signer, payout);
   } else {
@@ -336,6 +353,7 @@ export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps,
   });
   const { order } = run;
   if (source) await bridgeIn(source, q.chain.id, order.amount, q.plan ?? STANDARD_PLAN, signer, deps, on);
+  else if (q.chain.kind === "held") await coverFromHeld(deps, signer, order.amount);
   else await deps.holdUsdc(signer, order.amount);
 
   on.stage("lock");
