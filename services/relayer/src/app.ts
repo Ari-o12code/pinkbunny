@@ -187,6 +187,9 @@ export function createApp(d: RelayerDeps) {
       return c.json({ hash: await d.submitClassic(tx), account: user });
     } catch (e) {
       logged("account submit", e);
+      // Horizon can time out on a transaction that still landed.
+      if (await d.accountExists(user).catch(() => false))
+        return c.json({ hash: Buffer.from(tx.hash()).toString("hex"), account: user });
       return bad(c, "submission failed", 502);
     }
   });

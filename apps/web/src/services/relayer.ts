@@ -27,23 +27,27 @@ export async function openAccount(
   signer: TxSigner,
   base = RELAYER_URL,
   f: Fetch = fetch,
+  tries = 3,
 ): Promise<"opened" | "exists"> {
-  const built = await post(f, `${base}/v1/accounts`, { account: signer.publicKey() });
-  if (built.status === 409) return "exists";
-  if (!built.ok) throw new RelayerError(await reason(built), built.status);
-  const { transaction, network_passphrase } = (await built.json()) as {
-    transaction: string;
-    network_passphrase: string;
-  };
-  if (network_passphrase !== STELLAR.passphrase) throw new RelayerError("relayer is on another network");
-  const tx = TransactionBuilder.fromXDR(transaction, STELLAR.passphrase);
-  if (tx instanceof FeeBumpTransaction) throw new RelayerError("unexpected transaction");
-  if (checkSponsoredAccountTx(tx, tx.source) !== signer.publicKey())
-    throw new RelayerError("transaction is for another account");
-  await signer.signTx(tx);
-  const sent = await post(f, `${base}/v1/accounts/submit`, { transaction: tx.toXDR() });
-  if (!sent.ok) throw new RelayerError(await reason(sent), sent.status);
-  return "opened";
+  for (let i = 1; ; i++) {
+    const built = await post(f, `${base}/v1/accounts`, { account: signer.publicKey() });
+    if (built.status === 409) return i === 1 ? "exists" : "opened";
+    if (!built.ok) throw new RelayerError(await reason(built), built.status);
+    const { transaction, network_passphrase } = (await built.json()) as {
+      transaction: string;
+      network_passphrase: string;
+    };
+    if (network_passphrase !== STELLAR.passphrase) throw new RelayerError("relayer is on another network");
+    const tx = TransactionBuilder.fromXDR(transaction, STELLAR.passphrase);
+    if (tx instanceof FeeBumpTransaction) throw new RelayerError("unexpected transaction");
+    if (checkSponsoredAccountTx(tx, tx.source) !== signer.publicKey())
+      throw new RelayerError("transaction is for another account");
+    await signer.signTx(tx);
+    const sent = await post(f, `${base}/v1/accounts/submit`, { transaction: tx.toXDR() });
+    if (sent.ok) return "opened";
+    // Two openings at once can share the sponsor's sequence number, so the loser builds again.
+    if (sent.status < 500 || i >= tries) throw new RelayerError(await reason(sent), sent.status);
+  }
 }
 
 /** Circle's fast-transfer fees through the relayer. Null means quote a standard transfer. */

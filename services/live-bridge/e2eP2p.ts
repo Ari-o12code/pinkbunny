@@ -2,7 +2,6 @@
 import { Asset, BASE_FEE, Horizon, Keypair, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import {
   STELLAR,
-  checkSponsoredAccountTx,
   escrowCall,
   p2pBanks,
   p2pBase,
@@ -16,6 +15,7 @@ import {
   xlmToUsdcOp,
   type P2pStatus,
 } from "@cashout/core";
+import { openSponsored } from "./openSponsored.js";
 
 const SITE = process.env.SITE?.trim() || "www.pinkbunny.app";
 const AMOUNT = process.env.AMOUNT?.trim() || "0.1";
@@ -60,13 +60,7 @@ async function main() {
 
   const fb = await fetch(`https://friendbot.stellar.org/?addr=${payer.publicKey()}`);
   if (!fb.ok) throw new Error(`friendbot ${fb.status}`);
-  const built = await post("/v1/accounts", { account: user.publicKey() });
-  const opener = TransactionBuilder.fromXDR(built.transaction, STELLAR.passphrase);
-  if ("innerTransaction" in opener) throw new Error("unexpected fee bump");
-  if (checkSponsoredAccountTx(opener, opener.source) !== user.publicKey())
-    throw new Error("account tx for someone else");
-  opener.sign(user);
-  await post("/v1/accounts/submit", { transaction: opener.toXDR() });
+  await openSponsored(post, user);
   const paths = await horizon.strictReceivePaths([Asset.native()], testnetUsdc(), AMOUNT).call();
   const best = paths.records.sort((a, b) => Number(a.source_amount) - Number(b.source_amount))[0];
   if (!best) throw new Error("no XLM to USDC path on the testnet DEX");

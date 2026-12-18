@@ -17,7 +17,6 @@ import {
 } from "@stellar/stellar-sdk";
 import {
   STELLAR,
-  checkSponsoredAccountTx,
   addWalletSignatures,
   readAnchorToml,
   sep10Token,
@@ -26,6 +25,7 @@ import {
   testnetUsdc,
   xlmToUsdcOp,
 } from "@cashout/core";
+import { openSponsored } from "./openSponsored.js";
 
 const SITE = process.env.SITE?.trim() || "www.pinkbunny.app";
 const CURRENCY = process.env.CURRENCY?.trim() || "NGN";
@@ -176,13 +176,7 @@ async function main() {
   log("E1 throwaway XLM account funded");
 
   if (!OWN_WALLET) {
-    const built = await post("/v1/accounts", { account: user.publicKey() });
-    const opener = TransactionBuilder.fromXDR(built.transaction, STELLAR.passphrase);
-    if ("innerTransaction" in opener) throw new Error("unexpected fee bump");
-    if (checkSponsoredAccountTx(opener, opener.source) !== user.publicKey())
-      throw new Error("account tx for someone else");
-    opener.sign(user);
-    await post("/v1/accounts/submit", { transaction: opener.toXDR() });
+    await openSponsored(post, user);
     log("E2 relayer opened a sponsored account with a USDC trustline");
   }
 

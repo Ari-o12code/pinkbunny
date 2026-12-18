@@ -93,6 +93,37 @@ describe("sponsored accounts", () => {
     expect(sponsorSigned(sent[0])).toBe(true);
   });
 
+  it("reports an opening that landed although Horizon timed out, and fails one that did not", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let exists = false;
+    const { app } = setup({
+      accountExists: async () => exists,
+      submitClassic: async () => {
+        throw new Error("504 Gateway Timeout");
+      },
+    });
+    const open = async () => {
+      const user = Keypair.random();
+      const { transaction } = (await (await post(app, "/v1/accounts", { account: user.publicKey() })).json()) as {
+        transaction: string;
+      };
+      const tx = TransactionBuilder.fromXDR(transaction, STELLAR.passphrase) as Transaction;
+      tx.sign(user);
+      return { tx, user };
+    };
+    const lost = await open();
+    expect((await post(app, "/v1/accounts/submit", { transaction: lost.tx.toXDR() })).status).toBe(502);
+    const landed = await open();
+    exists = true;
+    const r = await post(app, "/v1/accounts/submit", { transaction: landed.tx.toXDR() });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      hash: Buffer.from(landed.tx.hash()).toString("hex"),
+      account: landed.user.publicKey(),
+    });
+    quiet.mockRestore();
+  });
+
   it("refuses an unsigned opening, an existing account and bad input", async () => {
     const { app } = setup();
     const user = Keypair.random();

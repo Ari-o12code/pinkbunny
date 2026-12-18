@@ -79,6 +79,32 @@ describe("relayer client", () => {
     expect(drain.calls).toHaveLength(1);
   });
 
+  it("opens again when a parallel opening took the sponsor's sequence number", async () => {
+    const signer = await deviceSigner(memoryStore());
+    const build = (user: string, seq: string) =>
+      buildSponsoredAccountTx({ sponsor: new Account(sponsor.publicKey(), seq), newAccount: user }).toXDR();
+    const attempts = (submits: number[]) => {
+      let builds = 0;
+      const f = (async (url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        if (url.endsWith("/v1/accounts"))
+          return json({ transaction: build(body.account, String(++builds)), network_passphrase: STELLAR.passphrase });
+        const code = submits.shift() ?? 200;
+        return code === 200 ? json({ hash: "h" }) : json({ error: "submission failed" }, code);
+      }) as typeof fetch;
+      return { f, builds: () => builds };
+    };
+    const clash = attempts([502]);
+    expect(await openAccount(signer, "https://r.test", clash.f)).toBe("opened");
+    expect(clash.builds()).toBe(2);
+    const refused = attempts([400]);
+    await expect(openAccount(signer, "https://r.test", refused.f)).rejects.toThrow(RelayerError);
+    expect(refused.builds()).toBe(1);
+    const down = attempts([502, 502, 502]);
+    await expect(openAccount(signer, "https://r.test", down.f)).rejects.toThrow(RelayerError);
+    expect(down.builds()).toBe(3);
+  });
+
   it("reports an existing account and waits for a pending mint", async () => {
     const signer = await deviceSigner(memoryStore());
     expect(
