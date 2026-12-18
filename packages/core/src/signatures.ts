@@ -12,3 +12,15 @@ export function signedBy(tx: Transaction | FeeBumpTransaction, publicKey: string
   const hash = tx.hash();
   return tx.signatures.some((s) => key.verify(hash, bytes(s as unknown as Sig)));
 }
+
+/**
+ * Copies a wallet's signatures onto `tx`. Wallets return every signature, including ones `tx` already had,
+ * such as an anchor's on a sign-in challenge, so each is added once. False if the wallet changed the transaction.
+ */
+export function addWalletSignatures(tx: Transaction, signed: Transaction): boolean {
+  const same = Buffer.from(signed.hash()).equals(Buffer.from(tx.hash()));
+  if (!same) return false;
+  const had = new Set(tx.signatures.map((s) => bytes(s as unknown as Sig).toString("hex")));
+  for (const s of signed.signatures) if (!had.has(bytes(s as unknown as Sig).toString("hex"))) tx.signatures.push(s);
+  return true;
+}

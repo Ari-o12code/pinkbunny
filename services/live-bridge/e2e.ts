@@ -13,10 +13,12 @@ import {
   TransactionBuilder,
   nativeToScVal,
   rpc,
+  type Transaction,
 } from "@stellar/stellar-sdk";
 import {
   STELLAR,
   checkSponsoredAccountTx,
+  addWalletSignatures,
   readAnchorToml,
   sep10Token,
   sep24Transaction,
@@ -36,6 +38,8 @@ const TEST_ACCOUNTS: Record<string, string> = {
   TRY: "TR330006100519786457841326",
 };
 const TEST_ACCOUNT = TEST_ACCOUNTS[CURRENCY];
+// "stellar": cash out from the user's own funded Stellar wallet, as Freighter does, instead of a sponsored account.
+const OWN_WALLET = process.env.ROUTE?.trim() === "stellar";
 const RELAYER = `https://${SITE}/relayer`;
 const horizon = new Horizon.Server(STELLAR.horizon);
 const log = (s: string) => console.log(`[e2e] ${s}`);
@@ -59,6 +63,16 @@ async function usdcBalance(account: string): Promise<number> {
   );
   return Number(b?.balance ?? 0);
 }
+
+/** Signs the way a browser wallet answers: a re-encoded copy carrying every signature, old ones included. */
+const walletSigner = (k: Keypair) => ({
+  publicKey: () => k.publicKey(),
+  async signTx(tx: Transaction) {
+    const copy = TransactionBuilder.fromXDR(tx.toXDR(), STELLAR.passphrase) as Transaction;
+    copy.sign(k);
+    if (!addWalletSignatures(tx, copy)) throw new Error("wallet changed the transaction");
+  },
+});
 
 /** Same rule as the app: spend only once the USDC shows, and give up after two minutes. */
 async function waitForUsdc(account: string, want: number): Promise<number> {
@@ -98,23 +112,7 @@ async function sendWithoutWaiting(from: Keypair, to: string, amount: string) {
   return r.status;
 }
 
-async function main() {
-  if (!TEST_ACCOUNT) throw new Error(`unsupported currency ${CURRENCY}`);
-  const payer = Keypair.random();
-  const user = Keypair.random();
-  const fb = await fetch(`https://friendbot.stellar.org/?addr=${payer.publicKey()}`);
-  if (!fb.ok) throw new Error(`friendbot ${fb.status}`);
-  log("E1 throwaway XLM account funded");
-
-  const built = await post("/v1/accounts", { account: user.publicKey() });
-  const opener = TransactionBuilder.fromXDR(built.transaction, STELLAR.passphrase);
-  if ("innerTransaction" in opener) throw new Error("unexpected fee bump");
-  if (checkSponsoredAccountTx(opener, opener.source) !== user.publicKey())
-    throw new Error("account tx for someone else");
-  opener.sign(user);
-  await post("/v1/accounts/submit", { transaction: opener.toXDR() });
-  log("E2 relayer opened a sponsored account with a USDC trustline");
-
+async function buyUsdc(payer: Keypair) {
   const paths = await horizon.strictReceivePaths([Asset.native()], testnetUsdc(), AMOUNT).call();
   const best = paths.records.sort((a, b) => Number(a.source_amount) - Number(b.source_amount))[0];
   if (!best) throw new Error("no XLM to USDC path on the testnet DEX");
@@ -137,14 +135,13 @@ async function main() {
   swap.sign(payer);
   await horizon.submitTransaction(swap);
   log(`E3 bought ${AMOUNT} USDC for about ${Number(best.source_amount).toFixed(2)} XLM`);
+}
 
-  const toml = await readAnchorToml(SITE);
-  const token = await sep10Token(SITE, toml, user);
-  log("E4 signed in to the anchor with SEP-10");
-
+/** Starts the SEP-24 withdrawal and submits its payout form, as the popup would. */
+async function startPayout(toml: Awaited<ReturnType<typeof readAnchorToml>>, token: string, account: string) {
   const start = await sep24Withdraw(toml, token, {
     asset: "USDC",
-    account: user.publicKey(),
+    account,
     amount: AMOUNT,
     extra: { destination_asset: `iso4217:${CURRENCY}`, bank_account_number: TEST_ACCOUNT },
   });
@@ -166,28 +163,40 @@ async function main() {
   log(
     `E5 payout form accepted${bank ? `, bank ${bank} of ${banks.length} listed` : ", no bank list (simulated payout)"}`,
   );
+  return id;
+}
+
+async function main() {
+  if (!TEST_ACCOUNT) throw new Error(`unsupported currency ${CURRENCY}`);
+  const payer = Keypair.random();
+  const user = OWN_WALLET ? payer : Keypair.random();
+  const fb = await fetch(`https://friendbot.stellar.org/?addr=${payer.publicKey()}`);
+  if (!fb.ok) throw new Error(`friendbot ${fb.status}`);
+  log("E1 throwaway XLM account funded");
+
+  if (!OWN_WALLET) {
+    const built = await post("/v1/accounts", { account: user.publicKey() });
+    const opener = TransactionBuilder.fromXDR(built.transaction, STELLAR.passphrase);
+    if ("innerTransaction" in opener) throw new Error("unexpected fee bump");
+    if (checkSponsoredAccountTx(opener, opener.source) !== user.publicKey())
+      throw new Error("account tx for someone else");
+    opener.sign(user);
+    await post("/v1/accounts/submit", { transaction: opener.toXDR() });
+    log("E2 relayer opened a sponsored account with a USDC trustline");
+  }
+
+  await buyUsdc(payer);
+
+  const toml = await readAnchorToml(SITE);
+  const token = await sep10Token(SITE, toml, OWN_WALLET ? walletSigner(user) : user);
+  log(`E4 signed in to the anchor with SEP-10${OWN_WALLET ? " from an own wallet, signed like Freighter" : ""}`);
+
+  const id = await startPayout(toml, token, user.publicKey());
 
   let t = await sep24Transaction(toml, token, id);
   if (t.status !== "pending_user_transfer_start") throw new Error(`unexpected status ${t.status}`);
-  const handed = await sendWithoutWaiting(payer, user.publicKey(), AMOUNT);
-  const early = await usdcBalance(user.publicKey());
-  log(`E6 transfer sent (${handed}), balance right after: ${early}`);
-  const waited = await waitForUsdc(user.publicKey(), Number(t.amount_in));
-  log(`E6 USDC landed after ${(waited / 1000).toFixed(1)}s`);
-  const userAcct = await horizon.loadAccount(user.publicKey());
-  const pay = new TransactionBuilder(new Account(user.publicKey(), userAcct.sequence), {
-    fee: BASE_FEE,
-    networkPassphrase: STELLAR.passphrase,
-  })
-    .addOperation(
-      Operation.payment({ destination: t.withdraw_anchor_account!, asset: testnetUsdc(), amount: t.amount_in! }),
-    )
-    .addMemo(Memo.text(t.withdraw_memo!))
-    .setTimeout(120)
-    .build();
-  pay.sign(user);
-  const { hash } = await post("/v1/payments", { transaction: pay.toXDR() });
-  log(`E7 relayer paid the anchor right away, fee sponsored: ${hash}`);
+  if (OWN_WALLET) await payFromOwnWallet(user, t);
+  else await payRelayed(payer, user, t);
 
   for (let i = 0; i < 40 && t.status !== "completed" && t.status !== "error"; i++) {
     await sleep(3000);
@@ -210,6 +219,44 @@ async function main() {
   const unknown = await approve(`pinkbunny-${crypto.randomUUID()}`);
   log(`E9 approval check refuses a changed amount (${changed}) and an unknown transfer (${unknown})`);
   if (changed !== 400 || unknown !== 400) throw new Error("approval check accepted a transfer it should refuse");
+}
+
+async function payFromOwnWallet(user: Keypair, t: Awaited<ReturnType<typeof sep24Transaction>>) {
+  const pay = new TransactionBuilder(await horizon.loadAccount(user.publicKey()), {
+    fee: BASE_FEE,
+    networkPassphrase: STELLAR.passphrase,
+  })
+    .addOperation(
+      Operation.payment({ destination: t.withdraw_anchor_account!, asset: testnetUsdc(), amount: t.amount_in! }),
+    )
+    .addMemo(Memo.text(t.withdraw_memo!))
+    .setTimeout(120)
+    .build();
+  await walletSigner(user).signTx(pay);
+  const { hash } = await horizon.submitTransaction(pay);
+  log(`E7 own wallet paid the anchor: ${hash}`);
+}
+
+async function payRelayed(payer: Keypair, user: Keypair, t: Awaited<ReturnType<typeof sep24Transaction>>) {
+  const handed = await sendWithoutWaiting(payer, user.publicKey(), AMOUNT);
+  const early = await usdcBalance(user.publicKey());
+  log(`E6 transfer sent (${handed}), balance right after: ${early}`);
+  const waited = await waitForUsdc(user.publicKey(), Number(t.amount_in));
+  log(`E6 USDC landed after ${(waited / 1000).toFixed(1)}s`);
+  const userAcct = await horizon.loadAccount(user.publicKey());
+  const pay = new TransactionBuilder(new Account(user.publicKey(), userAcct.sequence), {
+    fee: BASE_FEE,
+    networkPassphrase: STELLAR.passphrase,
+  })
+    .addOperation(
+      Operation.payment({ destination: t.withdraw_anchor_account!, asset: testnetUsdc(), amount: t.amount_in! }),
+    )
+    .addMemo(Memo.text(t.withdraw_memo!))
+    .setTimeout(120)
+    .build();
+  pay.sign(user);
+  const { hash } = await post("/v1/payments", { transaction: pay.toXDR() });
+  log(`E7 relayer paid the anchor right away, fee sponsored: ${hash}`);
 }
 
 main().catch((e) => {

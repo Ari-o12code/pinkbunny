@@ -3,11 +3,11 @@ import { getNetworkDetails, isConnected, requestAccess, signTransaction } from "
 import { TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import { STELLAR } from "@cashout/core/src/constants";
+import { addWalletSignatures } from "@cashout/core/src/signatures";
 import { UserError } from "../userError";
 
 export class WalletError extends UserError {}
 
-const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const ASK_WAIT_MS = 120_000;
 export const NO_FREIGHTER = "Freighter isn't installed in this browser. Add it, then try again";
 
@@ -43,10 +43,7 @@ export async function connectFreighter(): Promise<TxSigner> {
       const r = await signTransaction(tx.toXDR(), { networkPassphrase: STELLAR.passphrase, address });
       if (r.error || !r.signedTxXdr) throw new WalletError("Freighter did not sign");
       const signed = TransactionBuilder.fromXDR(r.signedTxXdr, STELLAR.passphrase) as Transaction;
-      if (!sameBytes(signed.hash(), tx.hash())) throw new WalletError("Freighter changed the transaction");
-      // Freighter returns every signature, including ones the transaction already had, like an anchor's.
-      const had = new Set(tx.signatures.map((s) => s.toXDR("base64")));
-      for (const s of signed.signatures) if (!had.has(s.toXDR("base64"))) tx.signatures.push(s);
+      if (!addWalletSignatures(tx, signed)) throw new WalletError("Freighter changed the transaction");
     },
   };
 }
