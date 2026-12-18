@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Keypair, Networks, TransactionBuilder, WebAuth } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
+import { deadline } from "@cashout/core/src/deadline";
 import { createApp, shownUsdc, type Signer } from "../src/app.js";
 import { signJwt, verifyJwt } from "../src/jwt.js";
 import { processPayment } from "../src/payout.js";
@@ -49,7 +50,10 @@ async function login(app: ReturnType<typeof setup>["app"], user: Keypair) {
   return ((await r.json()) as { token: string }).token;
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("stellar.toml", () => {
   it("publishes the signing key, endpoints and testnet USDC", async () => {
@@ -119,6 +123,20 @@ describe("SEP-10", () => {
     const codes = [];
     for (let i = 0; i < 22; i++) codes.push((await app.request(`/auth?account=${g}`)).status);
     expect(codes).toContain(429);
+  });
+
+  it("asks the wallet to try again when a lookup stalls", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const app = createApp(
+      { homeDomain: HOME, baseUrl: BASE, signingKey: serverKey, jwtSecret: SECRET, distributionAccount: dist },
+      {
+        store: new MemoryStore(),
+        loadAccount: () => deadline(new Promise(() => undefined), 20, "horizon.loadAccount"),
+      },
+    );
+    const user = Keypair.random();
+    const r = await exchange(app, sign(await challenge(app, user.publicKey()), user));
+    expect(r.status).toBe(503);
   });
 
   it("refuses a short JWT secret", () =>

@@ -3,6 +3,7 @@ import { getRequestListener } from "@hono/node-server";
 import { Keypair } from "@stellar/stellar-sdk";
 import postgres from "postgres";
 import { horizonServer } from "@cashout/anchor/src/horizon";
+import { deadline } from "@cashout/core/src/deadline";
 import { hostedAnchor } from "@cashout/anchor/src/hosted";
 import { hostedRelayer } from "@cashout/relayer/src/hosted";
 import { combine, once } from "./app.js";
@@ -25,7 +26,7 @@ const accounts = once(async () => {
   const distribution = Keypair.fromSecret(env.ANCHOR_DISTRIBUTION_SECRET);
   if (distribution.publicKey() !== env.ANCHOR_DISTRIBUTION_ACCOUNT) throw new Error("distribution key mismatch");
   const sponsor = Keypair.fromSecret(env.RELAYER_SPONSOR_SECRET).publicKey();
-  await bootstrapTestnet(horizonServer(), sponsor, distribution).catch((e: Error) => {
+  await deadline(bootstrapTestnet(horizonServer(), sponsor, distribution), 30_000, "bootstrap").catch((e: Error) => {
     console.error(`bootstrap failed: ${e.message}`);
     throw e;
   });

@@ -6,6 +6,7 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { TEST_ACCOUNT, accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
 import { RateLimiter } from "@cashout/core/src/rateLimit";
+import { DeadlineError } from "@cashout/core/src/deadline";
 import { LIMITS, NGN_LIMITS, SERVER_MIN, limitsFor } from "@cashout/core/src/limits";
 import { RATES_AS_OF, TEST_PAYOUT_CAP, TEST_RATES, amountOutMinor, feeString } from "@cashout/core/src/testRates";
 import {
@@ -217,7 +218,8 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
       if (!(await deps.store.useChallenge(hash, now() + CHALLENGE_TTL * 1000))) return bad(c, "challenge already used");
       const token = signJwt({ iss, sub: clientAccountID, iat: t, exp: t + JWT_TTL, jti: hash }, cfg.jwtSecret);
       return c.json({ token });
-    } catch {
+    } catch (e) {
+      if (e instanceof DeadlineError) return c.json({ error: "busy, try again" }, 503);
       return bad(c, "challenge did not verify");
     }
   });

@@ -2,6 +2,7 @@
 import { Keypair, rpc } from "@stellar/stellar-sdk";
 import type { Sql } from "postgres";
 import { STELLAR } from "@cashout/core/src/constants";
+import { deadline, withDeadlines } from "@cashout/core/src/deadline";
 import { horizonAccounts } from "./accounts.js";
 import { horizonServer } from "./horizon.js";
 import { createApp } from "./app.js";
@@ -20,7 +21,9 @@ const need = (env: Env, k: string) => {
 
 export function hostedAnchor(sql: Sql, env: Env = process.env) {
   const horizon = horizonServer();
-  const store = new PgStore(sql);
+  const store = withDeadlines(new PgStore(sql), 15_000, "db");
+  const accounts = horizonAccounts(horizon);
+  const loadAccount = (id: string) => deadline(accounts(id), 15_000, "horizon.loadAccount");
   const distribution = need(env, "ANCHOR_DISTRIBUTION_ACCOUNT");
   const rail = railFromEnv(env);
   // The distribution account is the P2P liquidity provider on testnet.
@@ -44,6 +47,6 @@ export function hostedAnchor(sql: Sql, env: Env = process.env) {
       distributionAccount: distribution,
       escrowAdmin: env.ESCROW_ADMIN,
     },
-    { store, loadAccount: horizonAccounts(horizon), sync, recover: recovery, rail, p2p },
+    { store, loadAccount, sync, recover: recovery, rail, p2p },
   );
 }

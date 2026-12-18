@@ -47,6 +47,17 @@ export async function sep10Token(
   signer: Keypair | TxSigner,
   account = signer.publicKey(),
 ) {
+  try {
+    return await sep10Once(domain, toml, signer, account);
+  } catch (e) {
+    // A local key can sign a fresh challenge without asking anyone, so one server hiccup gets a second try.
+    const status = e instanceof AnchorError ? e.status : undefined;
+    if (!(signer instanceof Keypair) || !status || status < 500) throw e;
+    return sep10Once(domain, toml, signer, account);
+  }
+}
+
+async function sep10Once(domain: string, toml: AnchorToml, signer: Keypair | TxSigner, account: string) {
   if (!toml.webAuth || !toml.signingKey) throw new AnchorError("no SEP-10 in stellar.toml");
   const c = await fetch(`${toml.webAuth}?account=${account}&home_domain=${domain}`);
   if (!c.ok) throw new AnchorError(`challenge ${c.status}: ${(await c.text()).slice(0, 120)}`, c.status);
