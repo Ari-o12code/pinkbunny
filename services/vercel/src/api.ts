@@ -1,8 +1,8 @@
 // Vercel function entry. Environment variables hold every secret.
 import { getRequestListener } from "@hono/node-server";
-import { Horizon, Keypair } from "@stellar/stellar-sdk";
+import { Keypair } from "@stellar/stellar-sdk";
 import postgres from "postgres";
-import { STELLAR } from "@cashout/core/src/constants";
+import { horizonServer } from "@cashout/anchor/src/horizon";
 import { hostedAnchor } from "@cashout/anchor/src/hosted";
 import { hostedRelayer } from "@cashout/relayer/src/hosted";
 import { combine, once } from "./app.js";
@@ -25,7 +25,7 @@ const accounts = once(async () => {
   const distribution = Keypair.fromSecret(env.ANCHOR_DISTRIBUTION_SECRET);
   if (distribution.publicKey() !== env.ANCHOR_DISTRIBUTION_ACCOUNT) throw new Error("distribution key mismatch");
   const sponsor = Keypair.fromSecret(env.RELAYER_SPONSOR_SECRET).publicKey();
-  await bootstrapTestnet(new Horizon.Server(STELLAR.horizon), sponsor, distribution).catch((e: Error) => {
+  await bootstrapTestnet(horizonServer(), sponsor, distribution).catch((e: Error) => {
     console.error(`bootstrap failed: ${e.message}`);
     throw e;
   });

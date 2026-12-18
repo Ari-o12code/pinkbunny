@@ -1,8 +1,9 @@
 // Serverless entry: Postgres for state, and a payment catch-up on each status read instead of a stream.
-import { Horizon, Keypair, rpc } from "@stellar/stellar-sdk";
+import { Keypair, rpc } from "@stellar/stellar-sdk";
 import type { Sql } from "postgres";
 import { STELLAR } from "@cashout/core/src/constants";
 import { horizonAccounts } from "./accounts.js";
+import { horizonServer } from "./horizon.js";
 import { createApp } from "./app.js";
 import { rpcEscrow } from "./escrowChain.js";
 import { PgStore } from "./pgStore.js";
@@ -18,7 +19,7 @@ const need = (env: Env, k: string) => {
 };
 
 export function hostedAnchor(sql: Sql, env: Env = process.env) {
-  const horizon = new Horizon.Server(STELLAR.horizon);
+  const horizon = horizonServer();
   const store = new PgStore(sql);
   const distribution = need(env, "ANCHOR_DISTRIBUTION_ACCOUNT");
   const rail = railFromEnv(env);
