@@ -8,7 +8,6 @@ const BASE_CONNECT = [
   "https://friendbot.stellar.org",
   "https://api.devnet.solana.com",
   "https://iris-api-sandbox.circle.com",
-  "https://testanchor.stellar.org",
 ];
 
 // Our anchor and relayer come from the build environment.

@@ -14,8 +14,6 @@ export type Route = {
   testCap?: number;
   /** Paid by a liquidity provider against an on-chain escrow, not through SEP-24. */
   p2p?: boolean;
-  /** The anchor is someone else's and sets its own fee. */
-  externalFee?: boolean;
   /** No provider on testnet, so the anchor records the payout without sending money. */
   simulated?: boolean;
 };
@@ -52,9 +50,9 @@ export const ROUTES: Route[] = [
     label: "US bank transfer",
     currency: "USD",
     rail: "Bank",
-    via: "Stellar test anchor (SEP-24)",
-    anchor: "testanchor.stellar.org",
-    externalFee: true,
+    via: OWN,
+    anchor: ANCHOR_DOMAIN,
+    simulated: true,
   }),
   route({
     id: "ngn-p2p",

@@ -17,7 +17,7 @@ on:
       currency:
         description: Payout currency for the sep24 route
         type: choice
-        options: [NGN, GHS, TRY]
+        options: [NGN, GHS, TRY, USD]
         default: NGN
   push:
     branches: [main]

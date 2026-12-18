@@ -37,10 +37,10 @@ export async function startWithdrawal(q: {
 }): Promise<Withdrawal> {
   const toml: AnchorToml = await readAnchorToml(q.domain, { allowHttp: isLocal(q.domain) });
   const token = await sep10Token(q.domain, toml, q.signer);
-  const extra: Record<string, string> =
-    q.currency === "USD"
-      ? {}
-      : { destination_asset: `iso4217:${q.currency}`, [q.mobile ? "mobile_number" : "bank_account_number"]: q.account };
+  const extra = {
+    destination_asset: `iso4217:${q.currency}`,
+    [q.mobile ? "mobile_number" : "bank_account_number"]: q.account,
+  };
   const r = await sep24Withdraw(toml, token, { asset: "USDC", account: q.signer.publicKey(), amount: q.amount, extra });
   const { id, url } = r.body as { id?: string; url?: string };
   if (r.status !== 200 || !id || !url) throw new AnchorError(`withdrawal not started (${r.status})`, r.status);

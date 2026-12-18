@@ -1,4 +1,4 @@
-// Test anchor: SEP-1, SEP-10 and SEP-24 withdrawals to NGN, GHS and TRY. NGN can pay out through Paystack test mode.
+// Test anchor: SEP-1, SEP-10 and SEP-24 withdrawals to NGN, GHS, TRY and USD. NGN can pay out through Paystack test mode.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
@@ -50,7 +50,7 @@ export interface AnchorDeps {
 }
 
 export { FEE_BPS };
-export const CURRENCIES = ["NGN", "GHS", "TRY"];
+export const CURRENCIES = ["NGN", "GHS", "TRY", "USD"];
 const JWT_TTL = 900;
 const CHALLENGE_TTL = 300;
 const INTERACTIVE_TTL = 900;
@@ -352,12 +352,14 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   // A provider outage leaves the form usable; the payout then fails visibly instead.
   const ngnBanks = () => rail.banks("NGN").catch(() => []);
   const ngnLow = () => rail.low?.("NGN").catch(() => false) ?? Promise.resolve(false);
-  const LOW_NOTE = "Naira test payouts are paused because the shared test balance is low. Pick GHS or TRY for now.";
+  const LOW_NOTE =
+    "Naira test payouts are paused because the shared test balance is low. Pick another currency for now.";
 
   const ACCOUNT_LABEL: Record<string, string> = {
     NGN: "Account number",
     GHS: "Mobile money number",
     TRY: "IBAN",
+    USD: "Account number",
   };
   // Parts for one currency carry its class. Without a fixed currency, CSS shows only the selected one's.
   const only = (cur: string, html: string) => `<span class="only only-${cur}">${html}</span>`;

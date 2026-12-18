@@ -194,6 +194,32 @@ describe("SEP-24 withdraw", () => {
     expect(r.status).toBe(400);
   });
 
+  it("takes a prefilled US dollar withdrawal at the 1:1 reference rate", async () => {
+    const { app } = setup();
+    const token = await login(app, Keypair.random());
+    const usd = {
+      asset_code: "USDC",
+      amount: "25",
+      destination_asset: "iso4217:USD",
+      bank_account_number: "123456789",
+    };
+    const res = await start(app, token, usd);
+    expect(res.status).toBe(200);
+    const { url, id } = (await res.json()) as { url: string; id: string };
+    const path = url.replace(BASE, "");
+    const html = await (await app.request(path)).text();
+    expect(html).toContain('<input type="hidden" name="currency" value="USD">');
+    expect(html).toContain('value="123456789"');
+    const form = new URLSearchParams({ amount: "25", currency: "USD", payout_account: "123456789" });
+    const done = await (await app.request(path, { method: "POST", body: form })).text();
+    expect(done).toContain("You receive <strong>24.88 USD</strong>");
+    const view = await app.request(`/sep24/transaction?id=${id}`, { headers: auth(token) });
+    const { transaction } = (await view.json()) as { transaction: Record<string, string> };
+    expect(transaction.status).toBe("pending_user_transfer_start");
+    expect(transaction.amount_out).toBe("24.88");
+    expect(transaction.amount_out_asset).toBe("iso4217:USD");
+  });
+
   it("runs the interactive form once and keeps each user's withdrawals private", async () => {
     const { app, store } = setup();
     const user = Keypair.random();

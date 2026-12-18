@@ -36,6 +36,7 @@ const TEST_ACCOUNTS: Record<string, string> = {
   NGN: "1000000001",
   GHS: "0241234567",
   TRY: "TR330006100519786457841326",
+  USD: "123456789",
 };
 const TEST_ACCOUNT = TEST_ACCOUNTS[CURRENCY];
 // "stellar": cash out from the user's own funded Stellar wallet, as Freighter does, instead of a sponsored account.

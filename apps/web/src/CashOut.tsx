@@ -127,8 +127,8 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
     const domain = SOURCE_DOMAIN[chain.id];
     const plan = chain.kind === "bridge" ? planBridge(fees ?? null, domain, units) : STANDARD_PLAN;
     const net = units > plan.maxFee ? units - plan.maxFee : 0n;
-    const fee = plan.maxFee + (route.externalFee ? 0n : feeFor(net, FEE_BPS));
-    const full = route.externalFee ? Number(net) / 1e6 : amountOutMinor(units6ToString(net), route.currency) / 100;
+    const fee = plan.maxFee + feeFor(net, FEE_BPS);
+    const full = amountOutMinor(units6ToString(net), route.currency) / 100;
     const capped = route.testCap !== undefined && full > route.testCap;
     const fastPct = plan.fast ? (fees?.fast[domain] ?? 0) / 10_000 : 0;
     return {
@@ -454,7 +454,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             </dd>
             <dt>Fee</dt>
             <dd>
-              <Fee q={q} route={route} />
+              <Fee q={q} />
             </dd>
             <dt>To</dt>
             <dd>
@@ -543,19 +543,15 @@ type Q = {
   loading: boolean;
 };
 
-const feeParts = (q: Q, route: Route): { amount: string; detail?: string } => {
+const feeParts = (q: Q): { amount: string; detail?: string } => {
   if (q.loading) return { amount: "Checking Circle's transfer fee…" };
   const circle = q.plan.fast ? `Circle's ${q.fastPct}% fast-transfer fee` : "";
-  if (route.externalFee)
-    return circle
-      ? { amount: formatFee(q.fee), detail: `${circle}. The Stellar test anchor adds its own fee.` }
-      : { amount: "Set by the Stellar test anchor" };
   return {
     amount: formatFee(q.fee),
     detail: `PinkBunny's 0.5%${circle ? ` plus ${circle}` : ""}. We cover network fees.`,
   };
 };
-const Fee = ({ q, route }: { q: Q; route: Route }) => <FeeInfo {...feeParts(q, route)} />;
+const Fee = ({ q }: { q: Q }) => <FeeInfo {...feeParts(q)} />;
 
 function Quote({ q, route }: { q: Q; route: Route }) {
   const cur = route.currency;
@@ -565,15 +561,13 @@ function Quote({ q, route }: { q: Q; route: Route }) {
       : q.plan.fast
         ? ` Reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`
         : ` Fast transfer is unavailable right now, so this uses a standard transfer and reaches Stellar in ${bridgeTime(q.plan, q.chain)}.`;
-  const note = route.externalFee
-    ? "Before the Stellar test anchor's own fee."
-    : q.capped
-      ? `Test payouts send at most ${fmt(route.testCap!)} ${cur}. At the reference rate this would be ${fmt(q.full)} ${cur}.`
-      : `Reference rate 1 USDC = ${fmt(route.testRate)} ${cur} (${RATES_AS_OF}), fixed for testnet.`;
+  const note = q.capped
+    ? `Test payouts send at most ${fmt(route.testCap!)} ${cur}. At the reference rate this would be ${fmt(q.full)} ${cur}.`
+    : `Reference rate 1 USDC = ${fmt(route.testRate)} ${cur} (${RATES_AS_OF}), fixed for testnet.`;
   return (
     <div className="quote">
       <span>Fee</span>
-      <Fee q={q} route={route} />
+      <Fee q={q} />
       <span>You receive</span>
       <b>
         {fmt(q.receive)} {cur}
