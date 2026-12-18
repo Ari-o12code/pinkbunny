@@ -1,0 +1,94 @@
+// Finds the browser wallets for each chain and remembers the one picked. Loads no chain libraries.
+import type { EIP1193Provider } from "viem";
+
+export const SOLANA_CHAIN = "solana:devnet";
+
+export interface StandardAccount {
+  address: string;
+  publicKey: Uint8Array;
+  chains: readonly string[];
+}
+export interface StandardWallet {
+  name: string;
+  chains: readonly string[];
+  features: {
+    "standard:connect"?: { connect(): Promise<{ accounts: readonly StandardAccount[] }> };
+    "solana:signTransaction"?: {
+      signTransaction(
+        ...inputs: { account: StandardAccount; transaction: Uint8Array; chain?: string }[]
+      ): Promise<readonly { signedTransaction: Uint8Array }[]>;
+    };
+  };
+}
+
+/** Wallets that announce themselves through the Wallet Standard events. */
+export function standardWallets(target: EventTarget = window): StandardWallet[] {
+  const found: StandardWallet[] = [];
+  const api = { register: (...ws: StandardWallet[]) => (found.push(...ws), () => undefined) };
+  target.addEventListener("wallet-standard:register-wallet", (e) =>
+    (e as CustomEvent<(a: typeof api) => void>).detail(api),
+  );
+  target.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
+  return found;
+}
+
+export const solanaUsable = (w: StandardWallet) =>
+  w.chains.includes(SOLANA_CHAIN) && !!w.features["standard:connect"] && !!w.features["solana:signTransaction"];
+
+export interface EvmFound {
+  id: string;
+  name: string;
+  provider: EIP1193Provider;
+}
+
+const label = (s: unknown, fallback: string) => (typeof s === "string" && s.trim() ? s.trim().slice(0, 30) : fallback);
+
+/** EIP-6963 wallets, so MetaMask, Rabby and Coinbase Wallet no longer fight over window.ethereum. */
+export async function discoverEvm(target: EventTarget = window, waitMs = 200): Promise<EvmFound[]> {
+  const found = new Map<string, EvmFound>();
+  const take = (e: Event) => {
+    const d = (e as CustomEvent<{ info?: { rdns?: string; uuid?: string; name?: string }; provider?: EIP1193Provider }>)
+      .detail;
+    const id = d?.info?.rdns || d?.info?.uuid;
+    if (!id || typeof d?.provider?.request !== "function" || found.has(id)) return;
+    found.set(id, { id, name: label(d.info?.name, "Browser wallet"), provider: d.provider });
+  };
+  target.addEventListener("eip6963:announceProvider", take);
+  target.dispatchEvent(new Event("eip6963:requestProvider"));
+  await new Promise((ok) => setTimeout(ok, waitMs));
+  target.removeEventListener("eip6963:announceProvider", take);
+  const injected = (target as { ethereum?: EIP1193Provider }).ethereum;
+  if (!found.size && injected) found.set("injected", { id: "injected", name: "Browser wallet", provider: injected });
+  return [...found.values()];
+}
+
+type Kind = "evm" | "solana";
+const key = (kind: Kind) => `pinkbunny:wallet:${kind}`;
+
+export function remembered(kind: Kind, storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage) {
+  try {
+    return storage?.getItem(key(kind)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function remember(
+  kind: Kind,
+  id: string,
+  storage: Pick<Storage, "setItem"> | undefined = globalThis.localStorage,
+) {
+  try {
+    storage?.setItem(key(kind), id.slice(0, 100));
+  } catch {
+    // Private mode: the pick lasts for this visit only.
+  }
+}
+
+/** The remembered wallet when it is still installed, else the first one found. */
+export const chosen = <T>(list: T[], id: (t: T) => string, pick: string | undefined) =>
+  list.find((t) => id(t) === pick) ?? list[0];
+
+export async function pickedEvm(target: EventTarget = window): Promise<EIP1193Provider | undefined> {
+  return chosen(await discoverEvm(target), (w) => w.id, remembered("evm"))?.provider;
+}

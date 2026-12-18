@@ -465,6 +465,22 @@ button:focus-visible {
 .chip:hover {
   background: var(--pink-100);
 }
+.wallet-note {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.wallet-note.missing {
+  color: var(--pink-600);
+  font-weight: 600;
+}
+.wallet-pick {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.wallet-pick > span {
+  display: block;
+  margin-bottom: 6px;
+}
 .chip.on {
   background: var(--ink);
   color: var(--white);

@@ -18,10 +18,12 @@ export async function liveDeps(): Promise<FlowDeps> {
   ]);
   return {
     async sourceWallet(chain) {
-      if (chain === "solana") return (await import("../wallets/solana")).connectSolana();
+      const pick = await import("../wallets/pick");
+      if (chain === "solana")
+        return (await import("../wallets/solana")).connectSolana(undefined, undefined, pick.remembered("solana"));
       const evm = EVM_CHAIN[chain];
       if (!evm) throw new Error(`Unknown source chain ${chain}`);
-      return (await import("../wallets/evm")).connectEvm(evm);
+      return (await import("../wallets/evm")).connectEvm(evm, await pick.pickedEvm());
     },
     deviceSigner: () => device.deviceSigner(device.indexedDbStore()),
     stellarWallet: freighter.connectFreighter,

@@ -15,6 +15,8 @@ const ERC20 = parseAbi([
 // Approval plus burn, with room to spare.
 const BURN_GAS = 300_000n;
 const ASK_WAIT_MS = 120_000;
+export const NO_EVM =
+  "No Ethereum wallet found in this browser. Add MetaMask, Rabby or Coinbase Wallet, then try again";
 const asking = new WeakMap<EIP1193Provider, Promise<Hex | undefined>>();
 
 const codeOf = (e: unknown): unknown => {
@@ -59,7 +61,7 @@ export interface EvmWallet {
 
 export async function connectEvm(chainKey: EvmChain, provider?: EIP1193Provider): Promise<EvmWallet> {
   const eth = provider ?? (globalThis as { ethereum?: EIP1193Provider }).ethereum;
-  if (!eth) throw new WalletError("No browser wallet found");
+  if (!eth) throw new WalletError(NO_EVM);
   const chain = CHAINS[chainKey];
   const wallet = createWalletClient({ chain, transport: custom(eth) });
   const reader = createPublicClient({ chain, transport: custom(eth) });

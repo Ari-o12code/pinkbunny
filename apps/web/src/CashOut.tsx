@@ -16,6 +16,7 @@ import { FeeInfo } from "./FeeInfo";
 import { steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
+import { WalletPick } from "./WalletPick";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
@@ -351,6 +352,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
                 ))}
               </div>
             )}
+            {!fromHeld && <WalletPick chainId={chainId} />}
           </fieldset>
           <label>
             You send

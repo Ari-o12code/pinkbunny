@@ -8,6 +8,7 @@ import { TxLink } from "./TxLink";
 import { steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
+import { WalletPick } from "./WalletPick";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { formatFee, parseUsdc } from "./validate";
@@ -106,6 +107,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
               </button>
             ))}
           </div>
+          <WalletPick chainId={chainId} />
         </fieldset>
         <dl>
           {transferFee > 0n && (

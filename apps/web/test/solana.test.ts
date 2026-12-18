@@ -57,6 +57,8 @@ describe("Solana wallets", () => {
     const { conn } = fakeConn();
     const w = await connectSolana([await fakeWallet("Solflare"), await fakeWallet("Phantom")], conn);
     expect(w.name).toBe("Phantom");
+    const picked = await connectSolana([await fakeWallet("Solflare"), await fakeWallet("Phantom")], conn, "Solflare");
+    expect(picked.name).toBe("Solflare");
     await expect(connectSolana([], conn)).rejects.toThrow(/Phantom/);
   });
 

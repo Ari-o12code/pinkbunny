@@ -9,42 +9,18 @@ import { buildDepositForBurnWithHook } from "@cashout/core/src/solanaBurn";
 import { associatedTokenAddress, tokenBalance } from "@cashout/core/src/solanaToken";
 import { WalletError } from "./freighter";
 import { lowGas, lowUsdc } from "./shortfall";
+import {
+  SOLANA_CHAIN as CHAIN,
+  solanaUsable as usable,
+  standardWallets,
+  type StandardAccount,
+  type StandardWallet,
+} from "./pick";
 
-const CHAIN = "solana:devnet";
+export { standardWallets, type StandardWallet };
+
 // Fee plus rent for the burn's event account, with room to spare.
 const BURN_LAMPORTS = 5_000_000;
-
-interface StandardAccount {
-  address: string;
-  publicKey: Uint8Array;
-  chains: readonly string[];
-}
-export interface StandardWallet {
-  name: string;
-  chains: readonly string[];
-  features: {
-    "standard:connect"?: { connect(): Promise<{ accounts: readonly StandardAccount[] }> };
-    "solana:signTransaction"?: {
-      signTransaction(
-        ...inputs: { account: StandardAccount; transaction: Uint8Array; chain?: string }[]
-      ): Promise<readonly { signedTransaction: Uint8Array }[]>;
-    };
-  };
-}
-
-/** Wallets that announce themselves through the Wallet Standard events. */
-export function standardWallets(target: EventTarget = window): StandardWallet[] {
-  const found: StandardWallet[] = [];
-  const api = { register: (...ws: StandardWallet[]) => (found.push(...ws), () => undefined) };
-  target.addEventListener("wallet-standard:register-wallet", (e) =>
-    (e as CustomEvent<(a: typeof api) => void>).detail(api),
-  );
-  target.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
-  return found;
-}
-
-const usable = (w: StandardWallet) =>
-  w.chains.includes(CHAIN) && !!w.features["standard:connect"] && !!w.features["solana:signTransaction"];
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -82,9 +58,10 @@ export interface SolanaWallet {
 export async function connectSolana(
   wallets: StandardWallet[] = standardWallets(),
   conn = new Connection(SOLANA.rpc, "confirmed"),
+  prefer?: string,
 ): Promise<SolanaWallet> {
   const options = wallets.filter(usable);
-  const wallet = options.find((w) => w.name === "Phantom") ?? options[0];
+  const wallet = options.find((w) => w.name === prefer) ?? options.find((w) => w.name === "Phantom") ?? options[0];
   if (!wallet) throw new WalletError("No Solana wallet found. Install Phantom and turn on its testnet mode");
   const { accounts } = await connectOnce(wallet);
   const account = accounts.find((a) => a.chains.includes(CHAIN)) ?? accounts[0];
