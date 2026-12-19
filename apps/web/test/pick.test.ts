@@ -6,20 +6,21 @@ import {
   pickedEvm,
   remember,
   remembered,
+  safeIcon,
   solanaWallets,
   type StandardWallet,
 } from "../src/wallets/pick";
 
 const provider = (name: string) => ({ name, request: async () => [] });
 
-function browser(wallets: { rdns?: string; name?: string; provider?: unknown }[], injected?: unknown) {
+function browser(wallets: { rdns?: string; name?: string; icon?: string; provider?: unknown }[], injected?: unknown) {
   const t = new EventTarget() as EventTarget & { ethereum?: unknown };
   t.ethereum = injected;
   t.addEventListener("eip6963:requestProvider", () => {
     for (const w of wallets)
       t.dispatchEvent(
         new CustomEvent("eip6963:announceProvider", {
-          detail: { info: { rdns: w.rdns, name: w.name, uuid: undefined }, provider: w.provider },
+          detail: { info: { rdns: w.rdns, name: w.name, icon: w.icon, uuid: undefined }, provider: w.provider },
         }),
       );
   });
@@ -113,5 +114,26 @@ describe("EVM wallets that share a name", () => {
       { rdns: "io.rabby", name: "Rabby Wallet", provider: provider("c") },
     ]);
     expect((await discoverEvm(t, 0)).map((w) => w.name)).toEqual(["MetaMask", "Rabby Wallet"]);
+  });
+});
+
+describe("wallet logos", () => {
+  const svg = "data:image/svg+xml;base64,PHN2Zy8+";
+  it("keeps only inline images, so a logo cannot load a page or run code", () => {
+    expect(safeIcon(svg)).toBe(svg);
+    expect(safeIcon("data:image/png;base64,iVBOR")).toBe("data:image/png;base64,iVBOR");
+    expect(safeIcon("https://evil.example/logo.png")).toBeUndefined();
+    expect(safeIcon("javascript:alert(1)")).toBeUndefined();
+    expect(safeIcon("data:text/html;base64,PGgxPg==")).toBeUndefined();
+    expect(safeIcon(`data:image/png;base64,${"A".repeat(100_000)}`)).toBeUndefined();
+    expect(safeIcon(42)).toBeUndefined();
+  });
+
+  it("carries the logo an EVM wallet announces", async () => {
+    const t = browser([
+      { rdns: "io.rabby", name: "Rabby Wallet", icon: svg, provider: provider("r") },
+      { rdns: "io.bad", name: "Bad", icon: "https://evil.example/x.png", provider: provider("b") },
+    ]);
+    expect((await discoverEvm(t, 0)).map((w) => w.icon)).toEqual([svg, undefined]);
   });
 });

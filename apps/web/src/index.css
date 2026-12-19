@@ -474,8 +474,11 @@ button:focus-visible {
   font-weight: 600;
 }
 button.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   width: auto;
-  max-width: 50%;
+  max-width: 55%;
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 500;
@@ -527,7 +530,30 @@ button.pill:hover {
   display: grid;
   gap: 8px;
 }
+.wicon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.wicon.letter {
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--pink-100);
+  color: var(--pink-600);
+}
+.wtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .wallets button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   text-align: left;
   background: var(--white);
   color: var(--ink);

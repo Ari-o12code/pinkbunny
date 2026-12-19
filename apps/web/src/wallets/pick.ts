@@ -10,6 +10,7 @@ export interface StandardAccount {
 }
 export interface StandardWallet {
   name: string;
+  icon?: string;
   chains: readonly string[];
   features: {
     "standard:connect"?: { connect(input?: { silent?: boolean }): Promise<{ accounts: readonly StandardAccount[] }> };
@@ -58,8 +59,15 @@ export const solanaWallets = (target: EventTarget = window) =>
 export interface EvmFound {
   id: string;
   name: string;
+  icon?: string;
   provider: EIP1193Provider;
 }
+
+/** A wallet's own logo, only as an inline image, so it can't load anything or run code. */
+export const safeIcon = (s: unknown) =>
+  typeof s === "string" && s.length < 100_000 && /^data:image\/(svg\+xml|png|webp|jpeg|gif)[;,]/.test(s)
+    ? s
+    : undefined;
 
 const label = (s: unknown, fallback: string) => (typeof s === "string" && s.trim() ? s.trim().slice(0, 30) : fallback);
 
@@ -67,11 +75,20 @@ const label = (s: unknown, fallback: string) => (typeof s === "string" && s.trim
 export async function discoverEvm(target: EventTarget = window, waitMs = 200): Promise<EvmFound[]> {
   const found = new Map<string, EvmFound>();
   const take = (e: Event) => {
-    const d = (e as CustomEvent<{ info?: { rdns?: string; uuid?: string; name?: string }; provider?: EIP1193Provider }>)
-      .detail;
+    const d = (
+      e as CustomEvent<{
+        info?: { rdns?: string; uuid?: string; name?: string; icon?: string };
+        provider?: EIP1193Provider;
+      }>
+    ).detail;
     const id = d?.info?.rdns || d?.info?.uuid;
     if (!id || typeof d?.provider?.request !== "function" || found.has(id)) return;
-    found.set(id, { id, name: label(d.info?.name, "Browser wallet"), provider: d.provider });
+    found.set(id, {
+      id,
+      name: label(d.info?.name, "Browser wallet"),
+      icon: safeIcon(d.info?.icon),
+      provider: d.provider,
+    });
   };
   target.addEventListener("eip6963:announceProvider", take);
   target.dispatchEvent(new Event("eip6963:requestProvider"));

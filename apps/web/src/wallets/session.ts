@@ -2,12 +2,13 @@
 import { useSyncExternalStore } from "react";
 import type { EIP1193Provider } from "viem";
 import { UserError } from "../userError";
-import { SOLANA_CHAIN, connectOnce, discoverEvm, forget, remember, remembered, solanaWallets } from "./pick";
+import { SOLANA_CHAIN, connectOnce, discoverEvm, forget, remember, remembered, safeIcon, solanaWallets } from "./pick";
 
 export type WalletKind = "evm" | "solana" | "stellar";
 export interface Choice {
   id: string;
   name: string;
+  icon?: string;
 }
 export interface Connected extends Choice {
   kind: WalletKind;
@@ -48,16 +49,17 @@ export const useNeedsWallet = (chainId: string) => !fits(useWallet().connected, 
 export const setSource = (chainId: string) => state.source !== chainId && set({ source: chainId });
 export const openPicker = (open = true) => set({ picking: open });
 
-const evmProvider = async (id: string): Promise<EIP1193Provider> => {
+const evmFound = async (id: string) => {
   const found = (await discoverEvm()).find((w) => w.id === id);
   if (!found) throw new UserError("That wallet isn't in this browser anymore. Pick another.");
-  return found.provider;
+  return found;
 };
+const evmProvider = async (id: string): Promise<EIP1193Provider> => (await evmFound(id)).provider;
 
 export const liveWallets: WalletBackend = {
   async list(kind) {
-    if (kind === "solana") return solanaWallets().map((w) => ({ id: w.name, name: w.name }));
-    if (kind === "evm") return (await discoverEvm()).map(({ id, name }) => ({ id, name }));
+    if (kind === "solana") return solanaWallets().map((w) => ({ id: w.name, name: w.name, icon: safeIcon(w.icon) }));
+    if (kind === "evm") return (await discoverEvm()).map(({ id, name, icon }) => ({ id, name, icon }));
     const { isConnected } = await import("@stellar/freighter-api");
     return (await isConnected()).isConnected ? [{ id: "freighter", name: "Freighter" }] : [];
   },
@@ -70,16 +72,15 @@ export const liveWallets: WalletBackend = {
         : await connectOnce(wallet);
       const account = accounts.find((a) => a.chains.includes(SOLANA_CHAIN)) ?? accounts[0];
       if (!account) return silent ? null : Promise.reject(new UserError(`${id} didn't share an account`));
-      return { kind, id, name: wallet.name, address: account.address };
+      return { kind, id, name: wallet.name, icon: safeIcon(wallet.icon), address: account.address };
     }
     if (kind === "evm") {
-      const provider = await evmProvider(id);
-      const name = (await discoverEvm()).find((w) => w.id === id)?.name ?? "Wallet";
+      const { provider, name, icon } = await evmFound(id);
       const address = silent
         ? ((await provider.request({ method: "eth_accounts" })) as string[])[0]
         : await (await import("./evm")).account(provider);
       if (!address) return silent ? null : Promise.reject(new UserError("The wallet didn't share an account"));
-      return { kind, id, name, address };
+      return { kind, id, name, icon, address };
     }
     if (silent) {
       const f = await import("@stellar/freighter-api");

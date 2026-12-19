@@ -31,13 +31,29 @@ export function ConnectWallet() {
   useEffect(() => void restoreWallet(), []);
   return (
     <>
-      {connected && (
-        <button type="button" className="pill" onClick={() => openPicker()} aria-label="Wallet">
-          <b>{connected.name}</b> {shortAddress(connected.address)}
-        </button>
-      )}
+      <button type="button" className="pill" onClick={() => openPicker()}>
+        {connected ? (
+          <>
+            <WalletIcon w={connected} />
+            <b>{connected.name}</b> {shortAddress(connected.address)}
+          </>
+        ) : (
+          "Connect wallet"
+        )}
+      </button>
       <WalletSheet />
     </>
+  );
+}
+
+/** The wallet's own logo, or its first letter when it gives none. */
+function WalletIcon({ w }: { w: Choice }) {
+  return w.icon ? (
+    <img className="wicon" src={w.icon} alt="" width={20} height={20} />
+  ) : (
+    <span className="wicon letter" aria-hidden>
+      {w.name.slice(0, 1)}
+    </span>
   );
 }
 
@@ -90,7 +106,10 @@ function SheetBody() {
       <div className="sheet" role="dialog" aria-modal="true" aria-label="Wallet">
         {!showList && connected ? (
           <>
-            <h2>{connected.name}</h2>
+            <h2 className="wtitle">
+              <WalletIcon w={connected} />
+              {connected.name}
+            </h2>
             <p className="addr">{shortAddress(connected.address)}</p>
             <button type="button" onClick={showChoices}>
               Switch wallet
@@ -116,6 +135,7 @@ function SheetBody() {
                   {list.map((w) => (
                     <li key={w.id}>
                       <button type="button" disabled={!!busy} onClick={() => void pick(w)}>
+                        <WalletIcon w={w} />
                         {busy === w.id ? `Approve in ${w.name}…` : w.name}
                         {connected?.kind === kind && connected.id === w.id && <span> · connected</span>}
                       </button>
