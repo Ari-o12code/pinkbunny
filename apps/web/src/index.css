@@ -269,6 +269,54 @@ legend {
 .route small {
   color: var(--muted);
 }
+.headline {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 20px;
+}
+.headline > span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.headline > strong {
+  font-size: 40px;
+  line-height: 1.1;
+  font-weight: 800;
+}
+.headline small {
+  font-size: 13px;
+}
+.send-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+.send-line input {
+  width: 7.5em;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+}
+.send-line input:focus {
+  outline: none;
+  border-color: var(--pink-500);
+}
+.route small em {
+  font-style: normal;
+  color: var(--pink-600);
+}
+.how-paid {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+}
 .quote {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -1,6 +1,14 @@
 import { useId, useState } from "react";
 
-export function FeeInfo({ amount, detail }: { amount: string; detail?: string }) {
+export function FeeInfo({
+  amount,
+  detail,
+  label = "How this fee is made up",
+}: {
+  amount: string;
+  detail?: string;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   if (!detail) return <span>{amount}</span>;
@@ -11,7 +19,7 @@ export function FeeInfo({ amount, detail }: { amount: string; detail?: string })
         <button
           type="button"
           className="info"
-          aria-label="How this fee is made up"
+          aria-label={label}
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}

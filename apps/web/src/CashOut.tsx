@@ -20,7 +20,7 @@ import { WalletLine } from "./ConnectWallet";
 import { openPicker, setSource, useNeedsWallet, useWallet as useConnected } from "./wallets/session";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
-import { FEE_BPS, ROUTES, type Route } from "./routes";
+import { FEE_BPS, PAYOUT_DETAIL, ROUTES, type Route } from "./routes";
 import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
 import { CHAINS, explorerUrl, type SourceChain } from "./chains";
 import { TxLink } from "./TxLink";
@@ -332,8 +332,27 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
           {!fromHeld && (
             <Waiting held={waiting} from={last ? (chainLabel(last.chain) ?? "") : undefined} onFinish={finishHeld} />
           )}
+          <div className="headline">
+            <span>You get about</span>
+            <strong>{money(q.receive, route.currency)}</strong>
+            <label className="send-line">
+              You send
+              <input
+                inputMode="decimal"
+                maxLength={19}
+                value={amount}
+                aria-invalid={!!amountErr}
+                readOnly={preset.lock || fromHeld}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+              />
+              <span>USDC on {chain.label}</span>
+            </label>
+            {amount && amountErr && <small className="err">{amountErr}</small>}
+            {route.currency === "NGN" && !amountErr && <small>{ngnLimitNote}</small>}
+            {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
+          </div>
           <fieldset>
-            <legend>Send from</legend>
+            <legend>Where's your money now?</legend>
             {fromHeld ? (
               <p className="held">
                 Your waiting USDC on your PinkBunny account.{" "}
@@ -358,23 +377,6 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             )}
             {!fromHeld && <WalletLine chainId={chainId} />}
           </fieldset>
-          <label>
-            You send
-            <div className="field">
-              <input
-                inputMode="decimal"
-                maxLength={19}
-                value={amount}
-                aria-invalid={!!amountErr}
-                readOnly={preset.lock || fromHeld}
-                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-              />
-              <span>USDC on {chain.label}</span>
-            </div>
-            {amount && amountErr && <small className="err">{amountErr}</small>}
-            {route.currency === "NGN" && !amountErr && <small>{ngnLimitNote}</small>}
-            {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
-          </label>
           <fieldset>
             <legend>Where should it land?</legend>
             {(preset.lock ? [route] : ROUTES).map((r) => (
@@ -387,10 +389,14 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
                   <b>{r.label}</b>
                   <small>
                     {r.currency} · {r.via}
+                    {r.simulated && <em> Simulated on testnet.</em>}
                   </small>
                 </span>
               </label>
             ))}
+            <small className="how-paid">
+              <FeeInfo amount="How payouts work" label="How payouts work" detail={PAYOUT_DETAIL} />
+            </small>
           </fieldset>
           <label>
             {route.rail === "Mobile money" ? "Mobile money number" : "Account number"}
@@ -458,6 +464,15 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         <div>
           <h2>Check and confirm</h2>
           <dl>
+            <dt>You get</dt>
+            <dd>
+              <b>about {money(q.receive, route.currency)}</b>
+            </dd>
+            <dt>To</dt>
+            <dd>
+              {route.label}, {route.p2p && bankCode ? `${banks.find((b) => b.code === bankCode)?.name}, ` : ""}
+              {normalizeAccount(account)}
+            </dd>
             <dt>You send</dt>
             <dd>
               {formatUsdc(q.units)} USDC on {chain.label}
@@ -465,15 +480,6 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             <dt>Fee</dt>
             <dd>
               <Fee q={q} />
-            </dd>
-            <dt>To</dt>
-            <dd>
-              {route.label}, {route.p2p && bankCode ? `${banks.find((b) => b.code === bankCode)?.name}, ` : ""}
-              {normalizeAccount(account)}
-            </dd>
-            <dt>You receive</dt>
-            <dd>
-              {fmt(q.receive)} {route.currency}
             </dd>
           </dl>
           {route.p2p && (
@@ -580,10 +586,6 @@ function Quote({ q, route }: { q: Q; route: Route }) {
     <div className="quote">
       <span>Fee</span>
       <Fee q={q} />
-      <span>You receive</span>
-      <b>
-        {fmt(q.receive)} {cur}
-      </b>
       <small>
         {note}
         {arrives}
@@ -593,6 +595,7 @@ function Quote({ q, route }: { q: Q; route: Route }) {
 }
 const SYMBOL: Record<string, string> = { NGN: "₦", GHS: "₵", TRY: "₺", USD: "$" };
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const money = (n: number, cur: string) => (SYMBOL[cur] ? `${SYMBOL[cur]}${fmt(n)}` : `${fmt(n)} ${cur}`);
 
 const PLACE: Record<string, string> = { solana: "Solana", base: "Base", ethereum: "Ethereum", stellar: "Stellar" };
 
