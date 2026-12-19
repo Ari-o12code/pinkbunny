@@ -8,7 +8,8 @@ import { TxLink } from "./TxLink";
 import { steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
-import { WalletPick } from "./WalletPick";
+import { WalletLine } from "./ConnectWallet";
+import { openPicker, setSource, useNeedsWallet, useWallet } from "./wallets/session";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { formatFee, parseUsdc } from "./validate";
@@ -41,6 +42,9 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
   const [run, setRun] = useState<Run | null>(null);
   const [fees, setFees] = useState<BridgeFees | null>();
   const chain = CHAINS.find((c) => c.id === chainId)!;
+  const needsWallet = useNeedsWallet(chainId);
+  const { connected } = useWallet();
+  useEffect(() => void setSource(chainId), [chainId]);
   useEffect(() => {
     import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
   }, []);
@@ -107,7 +111,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
               </button>
             ))}
           </div>
-          <WalletPick chainId={chainId} />
+          <WalletLine chainId={chainId} />
         </fieldset>
         <dl>
           {transferFee > 0n && (
@@ -141,9 +145,13 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
           )}
         </dl>
         {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
-        <button onClick={pay} disabled={loading}>
-          Pay with {chain.wallet}
-        </button>
+        {needsWallet ? (
+          <button onClick={() => openPicker()}>Connect wallet</button>
+        ) : (
+          <button onClick={pay} disabled={loading}>
+            Pay with {connected?.name ?? chain.wallet}
+          </button>
+        )}
       </div>
     );
 

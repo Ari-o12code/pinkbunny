@@ -1,5 +1,6 @@
 import { APP_NAME, DEMO_SHOP, TAGLINE } from "./brand";
 import { BunnyMark } from "./BunnyMark";
+import { ConnectWallet } from "./ConnectWallet";
 import { CashOut } from "./CashOut";
 import { Illustration } from "./Illustration";
 
@@ -16,6 +17,7 @@ export default function App() {
         <BunnyMark />
         <strong>{APP_NAME}</strong>
         <span className="tag">Testnet</span>
+        <ConnectWallet />
       </header>
 
       <main className="grid">

@@ -11,10 +11,10 @@ import { WalletError } from "./freighter";
 import { lowGas, lowUsdc } from "./shortfall";
 import {
   SOLANA_CHAIN as CHAIN,
+  connectOnce,
   solanaUsable as usable,
   standardWallets,
   uniqueNames,
-  type StandardAccount,
   type StandardWallet,
 } from "./pick";
 
@@ -35,17 +35,6 @@ async function confirmed(conn: Connection, sig: string, lastValidBlockHeight: bi
       throw new WalletError("The burn expired before it landed");
     await new Promise((ok) => setTimeout(ok, pause));
   }
-}
-
-const connecting = new WeakMap<StandardWallet, Promise<{ accounts: readonly StandardAccount[] }>>();
-
-// A second tap while the wallet's prompt is open joins that prompt instead of opening another.
-function connectOnce(wallet: StandardWallet) {
-  const open = connecting.get(wallet);
-  if (open) return open;
-  const ask = wallet.features["standard:connect"]!.connect().finally(() => connecting.delete(wallet));
-  connecting.set(wallet, ask);
-  return ask;
 }
 
 export interface SolanaWallet {

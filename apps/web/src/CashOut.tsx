@@ -16,7 +16,8 @@ import { FeeInfo } from "./FeeInfo";
 import { steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
-import { WalletPick } from "./WalletPick";
+import { WalletLine } from "./ConnectWallet";
+import { openPicker, setSource, useNeedsWallet, useWallet as useConnected } from "./wallets/session";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, ROUTES, type Route } from "./routes";
@@ -104,6 +105,9 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const [fromHeld, setFromHeld] = useState(false);
   const route = ROUTES.find((r) => r.id === routeId)!;
   const chain: Source = fromHeld ? HELD : CHAINS.find((c) => c.id === chainId)!;
+  const needsWallet = useNeedsWallet(chainId) && !fromHeld;
+  const { connected } = useConnected();
+  useEffect(() => void setSource(chainId), [chainId]);
 
   useEffect(() => {
     if (!route.p2p || !route.anchor || askedP2p.current) return;
@@ -322,7 +326,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (valid) setStep("review");
+            if (valid && !needsWallet) setStep("review");
           }}
         >
           {!fromHeld && (
@@ -352,7 +356,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
                 ))}
               </div>
             )}
-            {!fromHeld && <WalletPick chainId={chainId} />}
+            {!fromHeld && <WalletLine chainId={chainId} />}
           </fieldset>
           <label>
             You send
@@ -440,7 +444,13 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             </label>
           )}
           <Quote q={q} route={route} />
-          <button disabled={!valid || q.loading}>Continue</button>
+          {needsWallet ? (
+            <button type="button" onClick={() => openPicker()}>
+              Connect wallet
+            </button>
+          ) : (
+            <button disabled={!valid || q.loading}>Continue</button>
+          )}
         </form>
       )}
 
@@ -473,7 +483,9 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             </p>
           )}
           {route.anchor && (!route.p2p || p2pOpen) ? (
-            <button onClick={start}>{chain.kind === "held" ? "Pay out now" : `Confirm in ${chain.wallet}`}</button>
+            <button onClick={start}>
+              {chain.kind === "held" ? "Pay out now" : `Confirm in ${connected?.name ?? chain.wallet}`}
+            </button>
           ) : (
             <p className="err">
               {p2p === null

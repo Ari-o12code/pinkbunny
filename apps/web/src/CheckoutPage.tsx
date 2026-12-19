@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { APP_NAME } from "./brand";
 import { BunnyMark } from "./BunnyMark";
+import { ConnectWallet } from "./ConnectWallet";
 import { Checkout, type CheckoutEvent } from "./Checkout";
 import { CHAINS } from "./chains";
 import { MESSAGE_TYPE, readCheckoutParams } from "./embedProtocol";
@@ -28,6 +29,7 @@ export default function CheckoutPage() {
         <BunnyMark />
         <strong>{APP_NAME}</strong>
         <span className="tag">Testnet</span>
+        <ConnectWallet />
       </header>
       <section className="card" aria-live="polite">
         <Checkout order={order} onEvent={post} />

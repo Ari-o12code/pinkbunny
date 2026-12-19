@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { APP_NAME } from "./brand";
 import { BunnyMark } from "./BunnyMark";
+import { ConnectWallet } from "./ConnectWallet";
 import { CashOut, type CashOutEvent } from "./CashOut";
 import { CHAINS } from "./chains";
 import { MESSAGE_TYPE, readWidgetParams } from "./embedProtocol";
@@ -29,6 +30,7 @@ export default function Widget() {
         <BunnyMark />
         <strong>{APP_NAME}</strong>
         <span className="tag">Testnet</span>
+        <ConnectWallet />
       </header>
       <section className="card" aria-live="polite">
         <CashOut preset={preset} onEvent={post} />

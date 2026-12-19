@@ -29,7 +29,7 @@ const accounts = async (eth: EIP1193Provider) =>
   ((await eth.request({ method: "eth_accounts" }).catch(() => [])) as Hex[])[0];
 
 /** One connect prompt per wallet. Reuses an account already shared and waits out a prompt left open. */
-async function account(eth: EIP1193Provider): Promise<Hex | undefined> {
+export async function account(eth: EIP1193Provider): Promise<Hex | undefined> {
   const known = await accounts(eth);
   if (known) return known;
   const open = asking.get(eth);

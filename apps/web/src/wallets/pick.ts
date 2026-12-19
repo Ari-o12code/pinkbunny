@@ -12,7 +12,8 @@ export interface StandardWallet {
   name: string;
   chains: readonly string[];
   features: {
-    "standard:connect"?: { connect(): Promise<{ accounts: readonly StandardAccount[] }> };
+    "standard:connect"?: { connect(input?: { silent?: boolean }): Promise<{ accounts: readonly StandardAccount[] }> };
+    "standard:disconnect"?: { disconnect(): Promise<void> };
     "solana:signTransaction"?: {
       signTransaction(
         ...inputs: { account: StandardAccount; transaction: Uint8Array; chain?: string }[]
@@ -30,6 +31,17 @@ export function standardWallets(target: EventTarget = window): StandardWallet[] 
   target.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
   target.removeEventListener("wallet-standard:register-wallet", onRegister);
   return [...found];
+}
+
+const connecting = new WeakMap<StandardWallet, Promise<{ accounts: readonly StandardAccount[] }>>();
+
+// A second tap while the wallet's prompt is open joins that prompt instead of opening another.
+export function connectOnce(wallet: StandardWallet) {
+  const open = connecting.get(wallet);
+  if (open) return open;
+  const ask = wallet.features["standard:connect"]!.connect().finally(() => connecting.delete(wallet));
+  connecting.set(wallet, ask);
+  return ask;
 }
 
 export const solanaUsable = (w: StandardWallet) =>
@@ -70,7 +82,7 @@ export async function discoverEvm(target: EventTarget = window, waitMs = 200): P
   return uniqueNames([...found.values()]);
 }
 
-type Kind = "evm" | "solana";
+type Kind = "evm" | "solana" | "stellar" | "last";
 const key = (kind: Kind) => `pinkbunny:wallet:${kind}`;
 
 export function remembered(kind: Kind, storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage) {
@@ -90,6 +102,14 @@ export function remember(
     storage?.setItem(key(kind), id.slice(0, 100));
   } catch {
     // Private mode: the pick lasts for this visit only.
+  }
+}
+
+export function forget(kind: Kind, storage: Pick<Storage, "removeItem"> | undefined = globalThis.localStorage) {
+  try {
+    storage?.removeItem(key(kind));
+  } catch {
+    // Nothing stored.
   }
 }
 
