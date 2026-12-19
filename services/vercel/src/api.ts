@@ -8,16 +8,14 @@ import { hostedAnchor } from "@cashout/anchor/src/hosted";
 import { hostedRelayer } from "@cashout/relayer/src/hosted";
 import { combine, once } from "./app.js";
 import { bootstrapTestnet } from "./bootstrap.js";
-import { resettable } from "./db.js";
+import { POOLER_OPTIONS, resettable } from "./db.js";
 import { hostedEnv } from "./config.js";
 
 const env = hostedEnv(process.env);
 if (!env.DATABASE_URL) throw new Error("missing DATABASE_URL");
-// Transaction pooler: no prepared statements, one connection per instance, replaced if a query hangs.
+// One connection per instance, replaced if a query still hangs.
 const url = env.DATABASE_URL;
-const { sql, reset } = resettable(() =>
-  postgres(url, { prepare: false, max: 1, idle_timeout: 20, connect_timeout: 10, ssl: "require" }),
-);
+const { sql, reset } = resettable(() => postgres(url, POOLER_OPTIONS));
 
 const accounts = once(async () => {
   if (!env.ANCHOR_DISTRIBUTION_SECRET || !env.RELAYER_SPONSOR_SECRET) throw new Error("keys not configured");

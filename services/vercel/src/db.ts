@@ -1,5 +1,16 @@
 // One Postgres client per instance that can be swapped out when a query hangs.
-import type { Sql } from "postgres";
+import type { Options, Sql } from "postgres";
+
+// Supabase's transaction pooler hangs on pipelined queries, so send one at a time and time each out.
+export const POOLER_OPTIONS = {
+  prepare: false,
+  max: 1,
+  max_pipeline: 1,
+  query_timeout: 10,
+  idle_timeout: 20,
+  connect_timeout: 10,
+  ssl: "require",
+} satisfies Options<Record<string, never>>;
 
 export function resettable(make: () => Sql) {
   let current = make();
