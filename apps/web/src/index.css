@@ -63,16 +63,14 @@ body {
   min-width: 0;
 }
 h1 {
-  font-size: clamp(30px, 4.5vw, 46px);
+  font-size: clamp(26px, 3.6vw, 40px);
   line-height: 1.08;
   margin: 0 0 14px;
   letter-spacing: -0.02em;
 }
 .hero {
-  background: var(--dots-light) 8px 8px var(--pink-500);
-  color: var(--white);
-  border-radius: 24px;
-  padding: 32px;
+  color: var(--ink);
+  padding: 8px 0 0;
   display: flex;
   flex-direction: column;
   align-self: stretch;
@@ -156,17 +154,18 @@ h2 {
     display: flex;
   }
   .hero:not(.below) {
-    padding: 20px;
+    padding: 0;
   }
   .hero:not(.below) h1 {
     margin: 0;
+    font-size: 24px;
   }
   .hero .narrow {
     margin: 8px 0 0;
   }
 }
 .hero > p {
-  color: var(--pink-100);
+  color: var(--muted);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.4;
@@ -767,11 +766,8 @@ body.standalone .widget {
     padding-left: 16px;
     padding-right: 16px;
   }
-  .hero {
-    padding: 24px 20px;
-  }
   .hero > p {
-    font-size: 18px;
+    font-size: 16px;
   }
   .card {
     padding: 20px 16px;
