@@ -240,10 +240,17 @@ legend {
   opacity: 0;
   pointer-events: none;
 }
-.route:hover {
-  border-color: var(--pink-500);
+/* Touch screens keep :hover on the last tapped item, which looks like a second pick. */
+@media (hover: hover) {
+  .route:not(.on):hover {
+    border-color: var(--pink-100);
+    background: var(--white);
+  }
+  .chip:not(.on):hover {
+    background: var(--pink-100);
+  }
 }
-.route:focus-within {
+.route:has(input:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -270,43 +277,20 @@ legend {
   color: var(--muted);
 }
 .headline {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 20px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 20px;
 }
 .headline > span {
   font-size: 14px;
   color: var(--muted);
 }
 .headline > strong {
-  font-size: 40px;
+  font-size: 32px;
   line-height: 1.1;
   font-weight: 800;
-}
-.headline small {
-  font-size: 13px;
-}
-.send-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 6px 0 0;
-  font-size: 15px;
-  color: var(--muted);
-}
-.send-line input {
-  width: 7.5em;
-  padding: 8px 10px;
-  font: inherit;
-  font-weight: 700;
-  color: var(--ink);
-  border: 2px solid var(--line);
-  border-radius: 10px;
-}
-.send-line input:focus {
-  outline: none;
-  border-color: var(--pink-500);
 }
 .route small em {
   font-style: normal;
@@ -578,9 +562,6 @@ button:focus-visible {
   background: var(--white);
   color: var(--ink);
   border: 2px solid var(--line);
-}
-.chip:hover {
-  background: var(--pink-100);
 }
 .wallet-note {
   margin: 10px 0 0;

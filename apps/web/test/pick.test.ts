@@ -125,7 +125,7 @@ describe("wallet logos", () => {
     expect(safeIcon("https://evil.example/logo.png")).toBeUndefined();
     expect(safeIcon("javascript:alert(1)")).toBeUndefined();
     expect(safeIcon("data:text/html;base64,PGgxPg==")).toBeUndefined();
-    expect(safeIcon(`data:image/png;base64,${"A".repeat(100_000)}`)).toBeUndefined();
+    expect(safeIcon(`data:image/png;base64,${"A".repeat(500_000)}`)).toBeUndefined();
     expect(safeIcon(42)).toBeUndefined();
   });
 

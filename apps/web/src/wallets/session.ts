@@ -54,6 +54,9 @@ const joiners = new Set<(c: Connected) => void>();
 export const onConnect = (f: (c: Connected) => void) => (joiners.add(f), () => void joiners.delete(f));
 export const openPicker = (open = true) => set({ picking: open });
 
+// Some wallets give a logo only on one chain, so borrow it from the same wallet's other listing.
+const sameName = (name: string) => safeIcon(solanaWallets().find((w) => w.name === name)?.icon);
+
 const evmFound = async (id: string) => {
   const found = (await discoverEvm()).find((w) => w.id === id);
   if (!found) throw new UserError("That wallet isn't in this browser anymore. Pick another.");
@@ -64,7 +67,8 @@ const evmProvider = async (id: string): Promise<EIP1193Provider> => (await evmFo
 export const liveWallets: WalletBackend = {
   async list(kind) {
     if (kind === "solana") return solanaWallets().map((w) => ({ id: w.name, name: w.name, icon: safeIcon(w.icon) }));
-    if (kind === "evm") return (await discoverEvm()).map(({ id, name, icon }) => ({ id, name, icon }));
+    if (kind === "evm")
+      return (await discoverEvm()).map(({ id, name, icon }) => ({ id, name, icon: icon ?? sameName(name) }));
     const { isConnected } = await import("@stellar/varial-sdk");
     // The id stays "freighter" so a pick saved before the rename still restores.
     return (await isConnected()).isConnected ? [{ id: "freighter", name: "Varial" }] : [];
@@ -81,7 +85,8 @@ export const liveWallets: WalletBackend = {
       return { kind, id, name: wallet.name, icon: safeIcon(wallet.icon), address: account.address };
     }
     if (kind === "evm") {
-      const { provider, name, icon } = await evmFound(id);
+      const { provider, name, icon: own } = await evmFound(id);
+      const icon = own ?? sameName(name);
       const address = silent
         ? ((await provider.request({ method: "eth_accounts" })) as string[])[0]
         : await (await import("./evm")).account(provider);

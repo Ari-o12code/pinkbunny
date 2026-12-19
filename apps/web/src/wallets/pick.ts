@@ -65,7 +65,7 @@ export interface EvmFound {
 
 /** A wallet's own logo, only as an inline image, so it can't load anything or run code. */
 export const safeIcon = (s: unknown) =>
-  typeof s === "string" && s.length < 100_000 && /^data:image\/(svg\+xml|png|webp|jpeg|gif)[;,]/.test(s)
+  typeof s === "string" && s.length < 500_000 && /^data:image\/(svg\+xml|png|webp|jpeg|gif)[;,]/.test(s)
     ? s
     : undefined;
 

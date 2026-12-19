@@ -6,6 +6,7 @@ import {
   fits,
   chainFor,
   kindOf,
+  liveWallets,
   onConnect,
   openPicker,
   restoreWallet,
@@ -117,5 +118,27 @@ describe("the connected wallet", () => {
     stop();
     await connectWallet("evm", "io.rabby", backend(() => rabby).b);
     expect(seen).toEqual(["solana", "base", "solana"]);
+  });
+
+  it("shows a wallet's logo on every chain when it gives one on only one of them", async () => {
+    const svg = "data:image/svg+xml;base64,PHN2Zy8+";
+    const page = new EventTarget();
+    page.addEventListener("wallet-standard:app-ready", (e) =>
+      (e as CustomEvent<{ register(w: unknown): void }>).detail.register({
+        name: "Phantom",
+        icon: svg,
+        chains: ["solana:devnet"],
+        features: { "standard:connect": { connect: async () => ({ accounts: [] }) }, "solana:signTransaction": {} },
+      }),
+    );
+    page.addEventListener("eip6963:requestProvider", () =>
+      page.dispatchEvent(
+        new CustomEvent("eip6963:announceProvider", {
+          detail: { info: { rdns: "app.phantom", name: "Phantom" }, provider: { request: async () => [] } },
+        }),
+      ),
+    );
+    vi.stubGlobal("window", page);
+    expect(await liveWallets.list("evm")).toEqual([{ id: "app.phantom", name: "Phantom", icon: svg }]);
   });
 });

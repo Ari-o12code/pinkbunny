@@ -104,7 +104,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
         <h2>Pay {order.label || "this merchant"}</h2>
         <p className="amount">{order.amount} USDC</p>
         <fieldset>
-          <legend>Where's your money now?</legend>
+          <legend>Send from</legend>
           <div className="chips">
             {CHAINS.map((c) => (
               <button

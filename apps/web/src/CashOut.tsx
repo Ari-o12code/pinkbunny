@@ -388,27 +388,8 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               </div>
             </div>
           )}
-          <div className="headline">
-            <span>You get about</span>
-            <strong>{money(amountErr ? 0 : q.receive, route.currency)}</strong>
-            <label className="send-line">
-              You send
-              <input
-                inputMode="decimal"
-                maxLength={19}
-                value={amount}
-                aria-invalid={!!amountErr}
-                readOnly={preset.lock || fromHeld}
-                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-              />
-              <span>USDC on {chain.label}</span>
-            </label>
-            {amount && amountErr && <small className="err">{amountErr}</small>}
-            {route.currency === "NGN" && !amountErr && <small>{ngnLimitNote}</small>}
-            {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
-          </div>
           <fieldset>
-            <legend>Where's your money now?</legend>
+            <legend>Send from</legend>
             {fromHeld ? (
               <p className="held">
                 Your waiting USDC on your PinkBunny account.{" "}
@@ -433,6 +414,27 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
             )}
             {!fromHeld && <WalletLine chainId={chainId} />}
           </fieldset>
+          <label>
+            You send
+            <div className="field">
+              <input
+                inputMode="decimal"
+                maxLength={19}
+                value={amount}
+                aria-invalid={!!amountErr}
+                readOnly={preset.lock || fromHeld}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+              />
+              <span>USDC on {chain.label}</span>
+            </div>
+            {amount && amountErr && <small className="err">{amountErr}</small>}
+            {route.currency === "NGN" && !amountErr && <small>{ngnLimitNote}</small>}
+            {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
+          </label>
+          <p className="headline">
+            <span>You get about</span>
+            <strong>{money(amountErr ? 0 : q.receive, route.currency)}</strong>
+          </p>
           <fieldset>
             <legend>Where should it land?</legend>
             {(preset.lock ? [route] : ROUTES).map((r) => (
