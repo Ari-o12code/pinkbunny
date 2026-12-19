@@ -16,11 +16,7 @@ import {
   type WalletKind,
 } from "./wallets/session";
 
-const MISSING: Record<string, string> = {
-  evm: "No Ethereum wallet in this browser. Add MetaMask, Rabby or Coinbase Wallet, then reload.",
-  solana: "No Solana wallet in this browser. Add Phantom and turn on its testnet mode, then reload.",
-  stellar: "Varial isn't in this browser. Add it, then reload.",
-};
+const NONE = "No wallet in this browser yet. Add Phantom, MetaMask or Varial, then reload.";
 const SET_UP: Record<string, string> = {
   evm: "Your wallet will ask to switch to the testnet when you send.",
   solana: "Turn on your wallet's testnet mode before you send.",
@@ -68,7 +64,7 @@ const KINDS: WalletKind[] = ["solana", "evm", "stellar"];
 function SheetBody() {
   const { source, connected } = useWallet();
   const kind = kindOf(source);
-  const [lists, setLists] = useState<Partial<Record<WalletKind, Choice[]>> | null>(null);
+  const [lists, setLists] = useState<Partial<Record<WalletKind, Choice[]>>>({});
   const [switching, setSwitching] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
@@ -83,9 +79,12 @@ function SheetBody() {
   useEffect(() => {
     if (!showList) return;
     let live = true;
-    Promise.all(KINDS.map((k) => liveWallets.list(k).catch(() => []))).then(
-      (found) => live && setLists(Object.fromEntries(KINDS.map((k, i) => [k, found[i]]))),
-    );
+    // Each chain's wallets show as soon as they're found; Varial can take a few seconds to answer.
+    for (const k of KINDS)
+      liveWallets
+        .list(k)
+        .catch(() => [])
+        .then((l) => live && setLists((had) => ({ ...had, [k]: l })));
     return () => {
       live = false;
     };
@@ -104,7 +103,8 @@ function SheetBody() {
   };
   // The chain chosen to send from comes first; picking another kind's wallet switches the chain.
   const order = [kind, ...KINDS.filter((k) => k !== kind)];
-  const groups = lists ? order.filter((k) => lists[k]?.length) : [];
+  const groups = order.filter((k) => lists[k]?.length);
+  const searching = KINDS.some((k) => !lists[k]);
 
   return (
     <div className="sheet-back" onClick={(e) => e.target === e.currentTarget && openPicker(false)}>
@@ -130,10 +130,12 @@ function SheetBody() {
         ) : (
           <>
             <h2>Connect a wallet</h2>
-            {lists === null ? (
-              <p>Looking for wallets…</p>
-            ) : groups.length === 0 ? (
-              <p className="err">{MISSING[kind]}</p>
+            {groups.length === 0 ? (
+              searching ? (
+                <p>Looking for wallets…</p>
+              ) : (
+                <p className="err">{NONE}</p>
+              )
             ) : (
               <>
                 {groups.map((k) => (
@@ -152,6 +154,7 @@ function SheetBody() {
                     </ul>
                   </div>
                 ))}
+                {searching && <p>Looking for more wallets…</p>}
                 <small>{SET_UP[kind]}</small>
               </>
             )}
