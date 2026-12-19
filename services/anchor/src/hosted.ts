@@ -19,9 +19,10 @@ const need = (env: Env, k: string) => {
   return v;
 };
 
-export function hostedAnchor(sql: Sql, env: Env = process.env) {
+/** onStall runs when a database call times out, so the caller can drop a stuck connection. */
+export function hostedAnchor(sql: Sql, env: Env = process.env, onStall?: () => void) {
   const horizon = horizonServer();
-  const store = withDeadlines(new PgStore(sql), 15_000, "db");
+  const store = withDeadlines(new PgStore(sql), 15_000, "db", {}, onStall);
   const accounts = horizonAccounts(horizon);
   const loadAccount = (id: string) => deadline(accounts(id), 15_000, "horizon.loadAccount");
   const distribution = need(env, "ANCHOR_DISTRIBUTION_ACCOUNT");

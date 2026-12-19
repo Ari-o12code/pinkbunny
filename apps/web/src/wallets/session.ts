@@ -34,13 +34,17 @@ export const shortAddress = (a: string) => {
 
 interface State {
   source: string;
+  /** The wallet for the chosen chain, if one is connected. */
   connected: Connected | null;
+  /** Every wallet connected this visit, one per kind. */
+  wallets: Partial<Record<WalletKind, Connected>>;
   picking: boolean;
 }
-let state: State = { source: "solana", connected: null, picking: false };
+let state: State = { source: "solana", connected: null, wallets: {}, picking: false };
 const listeners = new Set<() => void>();
 const set = (next: Partial<State>) => {
-  state = { ...state, ...next };
+  const merged = { ...state, ...next };
+  state = { ...merged, connected: merged.wallets[kindOf(merged.source)] ?? null };
   listeners.forEach((l) => l());
 };
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
@@ -48,7 +52,12 @@ export const walletState = () => state;
 export const useWallet = () => useSyncExternalStore(subscribe, walletState);
 /** True when the chain chosen to send from still needs a wallet connected. */
 export const useNeedsWallet = (chainId: string) => !fits(useWallet().connected, chainId);
-export const setSource = (chainId: string) => state.source !== chainId && set({ source: chainId });
+/** Switches chain and shows that chain's wallet, bringing back one approved on an earlier visit. */
+export const setSource = (chainId: string, b: WalletBackend = liveWallets) => {
+  if (state.source === chainId) return;
+  set({ source: chainId });
+  void quietly(kindOf(chainId), b);
+};
 const joiners = new Set<(c: Connected) => void>();
 /** Called with each wallet that connects or comes back from an earlier visit. */
 export const onConnect = (f: (c: Connected) => void) => (joiners.add(f), () => void joiners.delete(f));
@@ -121,26 +130,38 @@ export async function connectWallet(kind: WalletKind, id: string, b: WalletBacke
   if (!c) throw new UserError("The wallet didn't connect. Try again and approve in your wallet.");
   remember(kind, id);
   remember("last", kind);
-  set({ connected: c, picking: false });
+  set({ wallets: { ...state.wallets, [kind]: c }, picking: false });
   joiners.forEach((f) => f(c));
   return c;
 }
 
-export async function disconnectWallet(b: WalletBackend = liveWallets) {
-  const c = state.connected;
-  set({ connected: null });
-  forget("last");
+/** Disconnects the wallet for the chosen chain, or for the kind given, and stops bringing it back. */
+export async function disconnectWallet(b: WalletBackend = liveWallets, kind = kindOf(state.source)) {
+  const c = state.wallets[kind];
+  const wallets = { ...state.wallets };
+  delete wallets[kind];
+  set({ wallets });
+  forget(kind);
+  if (remembered("last") === kind) forget("last");
   if (c) await b.disconnect(c);
 }
 
-/** Shows a wallet approved on an earlier visit without asking again. */
-export async function restoreWallet(b: WalletBackend = liveWallets) {
-  const kind = remembered("last") as WalletKind | undefined;
-  const id = kind && remembered(kind);
-  if (!kind || !id || state.connected) return;
+const KINDS: WalletKind[] = ["solana", "evm", "stellar"];
+
+/** Asks a remembered wallet for its account without a prompt. */
+async function quietly(kind: WalletKind, b: WalletBackend) {
+  const id = remembered(kind);
+  if (!id || state.wallets[kind]) return null;
   const c = await b.connect(kind, id, true).catch(() => null);
-  if (c && !state.connected) {
-    set({ connected: c });
-    joiners.forEach((f) => f(c));
-  }
+  if (!c || state.wallets[kind] || remembered(kind) !== id) return null;
+  set({ wallets: { ...state.wallets, [kind]: c } });
+  return c;
+}
+
+/** Shows every wallet approved on an earlier visit without asking again, starting on the last one used. */
+export async function restoreWallet(b: WalletBackend = liveWallets) {
+  const last = remembered("last") as WalletKind | undefined;
+  const back = await Promise.all(KINDS.map((k) => quietly(k, b)));
+  const lead = back.find((c) => c?.kind === last);
+  if (lead) joiners.forEach((f) => f(lead));
 }

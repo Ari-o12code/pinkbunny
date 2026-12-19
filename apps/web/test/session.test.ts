@@ -10,6 +10,7 @@ import {
   onConnect,
   openPicker,
   restoreWallet,
+  setSource,
   shortAddress,
   walletState,
   type Connected,
@@ -52,14 +53,21 @@ const rabby: Connected = {
 
 beforeEach(() => vi.stubGlobal("localStorage", memory()));
 afterEach(async () => {
-  await disconnectWallet(backend(() => null).b);
+  for (const k of ["solana", "evm", "stellar"] as const) await disconnectWallet(backend(() => null).b, k);
   vi.unstubAllGlobals();
 });
+
+/** A new page load: fresh module state, same browser storage. */
+async function freshVisit() {
+  vi.resetModules();
+  return import("../src/wallets/session");
+}
 
 describe("the connected wallet", () => {
   it("covers only chains of its own kind, so switching chain asks for a fitting wallet", async () => {
     openPicker();
     await connectWallet("evm", "io.rabby", backend(() => rabby).b);
+    setSource("base", backend(() => null).b);
     expect(walletState()).toMatchObject({ connected: rabby, picking: false });
     expect(fits(walletState().connected, "base")).toBe(true);
     expect(fits(walletState().connected, "ethereum")).toBe(true);
@@ -82,6 +90,7 @@ describe("the connected wallet", () => {
   it("disconnects, tells the wallet, and does not come back on the next visit", async () => {
     const { b, dropped, calls } = backend(() => phantom);
     await connectWallet("solana", "Phantom", b);
+    setSource("solana", b);
     await disconnectWallet(b);
     expect(walletState().connected).toBeNull();
     expect(dropped).toEqual([phantom]);
@@ -92,19 +101,52 @@ describe("the connected wallet", () => {
 
   it("restores a wallet approved earlier without opening a prompt", async () => {
     await connectWallet("solana", "Phantom", backend(() => phantom).b);
-    const stored = { ...walletState().connected! };
-    // A new visit: the page starts empty, then asks the wallet silently.
-    await disconnectWallet(backend(() => null).b);
-    localStorage.setItem("pinkbunny:wallet:last", "solana");
-    const { b, calls } = backend(() => stored);
-    await restoreWallet(b);
+    const next = await freshVisit();
+    const { b, calls } = backend((kind) => (kind === "solana" ? phantom : null));
+    await next.restoreWallet(b);
     expect(calls).toEqual([{ kind: "solana", id: "Phantom", silent: true }]);
-    expect(walletState().connected).toEqual(phantom);
+    expect(next.walletState().connected).toEqual(phantom);
 
-    await disconnectWallet(backend(() => null).b);
-    localStorage.setItem("pinkbunny:wallet:last", "solana");
-    await restoreWallet(backend(() => null).b);
-    expect(walletState().connected).toBeNull();
+    const again = await freshVisit();
+    await again.restoreWallet(backend(() => null).b);
+    expect(again.walletState().connected).toBeNull();
+  });
+
+  it("keeps one wallet per chain and shows it when the chain changes", async () => {
+    await connectWallet("solana", "Phantom", backend(() => phantom).b);
+    await connectWallet("evm", "io.rabby", backend(() => rabby).b);
+    expect(walletState().wallets).toEqual({ solana: phantom, evm: rabby });
+    const next = await freshVisit();
+    const { b, calls } = backend((kind) => (kind === "solana" ? phantom : kind === "evm" ? rabby : null));
+    const seen: string[] = [];
+    next.onConnect((c) => seen.push(c.kind));
+    await next.restoreWallet(b);
+    expect(calls.map((c) => c.kind).sort()).toEqual(["evm", "solana"]);
+    expect(calls.every((c) => c.silent)).toBe(true);
+    expect(seen).toEqual(["evm"]);
+    next.setSource("base", b);
+    expect(next.walletState().connected).toEqual(rabby);
+    next.setSource("solana", b);
+    expect(next.walletState().connected).toEqual(phantom);
+    next.setSource("stellar", b);
+    expect(next.walletState().connected).toBeNull();
+    next.setSource("ethereum", b);
+    expect(next.walletState().connected).toEqual(rabby);
+    await next.disconnectWallet(b);
+    expect(next.walletState().connected).toBeNull();
+    next.setSource("solana", b);
+    expect(next.walletState().connected).toEqual(phantom);
+  });
+
+  it("brings back a remembered wallet when its chain is picked later", async () => {
+    await connectWallet("stellar", "freighter", backend(() => ({ ...phantom, kind: "stellar", id: "freighter" })).b);
+    const next = await freshVisit();
+    let ready = false;
+    const { b } = backend((kind) => (kind === "stellar" && ready ? { ...phantom, kind, id: "freighter" } : null));
+    await next.restoreWallet(b);
+    ready = true;
+    next.setSource("stellar", b);
+    await vi.waitFor(() => expect(next.walletState().connected?.kind).toBe("stellar"));
   });
 
   it("tells the form which wallet connected, so it can pick that wallet's chain", async () => {
@@ -112,12 +154,9 @@ describe("the connected wallet", () => {
     const stop = onConnect((c) => seen.push(chainFor(c.kind)));
     await connectWallet("solana", "Phantom", backend(() => phantom).b);
     await connectWallet("evm", "io.rabby", backend(() => rabby).b);
-    await disconnectWallet(backend(() => null).b);
-    localStorage.setItem("pinkbunny:wallet:last", "solana");
-    await restoreWallet(backend(() => phantom).b);
     stop();
     await connectWallet("evm", "io.rabby", backend(() => rabby).b);
-    expect(seen).toEqual(["solana", "base", "solana"]);
+    expect(seen).toEqual(["solana", "base"]);
   });
 
   it("shows a wallet's logo on every chain when it gives one on only one of them", async () => {

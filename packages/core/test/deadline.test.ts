@@ -15,6 +15,15 @@ describe("deadline", () => {
   it("passes through work that finishes in time", async () => {
     await expect(deadline(Promise.resolve(7), 1000, "x")).resolves.toBe(7);
   });
+
+  it("calls onLate only when the work runs out of time", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const onLate = vi.fn();
+    await deadline(Promise.resolve(1), 1000, "fast", onLate);
+    expect(onLate).not.toHaveBeenCalled();
+    await expect(withDeadlines({ stall: never }, 20, "db", {}, onLate).stall()).rejects.toBeInstanceOf(DeadlineError);
+    expect(onLate).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("withDeadlines", () => {

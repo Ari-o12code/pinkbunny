@@ -5,7 +5,7 @@ import { createApp } from "./app.js";
 import { networkDeps } from "./deps.js";
 import { pgMeter, pgPending, pgReplay } from "./pg.js";
 
-export function hostedRelayer(sql: Sql, env: Record<string, string | undefined> = process.env) {
+export function hostedRelayer(sql: Sql, env: Record<string, string | undefined> = process.env, onStall?: () => void) {
   // Submits wait for a ledger, so they get longer than reads; all stay inside the function's limit.
   const deps = withDeadlines(
     networkDeps(env, (c) => c.req.header("x-real-ip") ?? "unknown"),
@@ -18,8 +18,8 @@ export function hostedRelayer(sql: Sql, env: Record<string, string | undefined> 
   );
   return createApp({
     ...deps,
-    meter: withDeadlines(pgMeter(sql), 15_000, "db"),
-    replay: withDeadlines(pgReplay(sql), 15_000, "db"),
-    pending: withDeadlines(pgPending(sql), 15_000, "db"),
+    meter: withDeadlines(pgMeter(sql), 15_000, "db", {}, onStall),
+    replay: withDeadlines(pgReplay(sql), 15_000, "db", {}, onStall),
+    pending: withDeadlines(pgPending(sql), 15_000, "db", {}, onStall),
   });
 }
