@@ -49,8 +49,7 @@ import {
 } from "./validate";
 
 type Step = "form" | "review" | "track";
-type StepId = "details" | "send" | "lock" | "payout";
-const stepOf = (id: StageId) => cashOutStep(id) as StepId;
+type StepId = "details" | "send" | "approve" | "lock" | "payout";
 type Source = Omit<SourceChain, "kind"> & { kind: SourceKind };
 const HELD: Source = { id: "held", label: "your PinkBunny account", wallet: "PinkBunny", kind: "held" };
 const chainLabel = (id?: string) => CHAINS.find((c) => c.id === id)?.label;
@@ -60,6 +59,7 @@ const heldAmount = (held: number) => units6ToString(BigInt(Math.floor(held * 1e6
 const stepLabel = (id: StepId, c: Source, p2p: boolean) =>
   ({
     details: "Add your payout details",
+    approve: `Approve the payment in ${c.wallet}`,
     send: `Send USDC from ${c.label}`,
     lock: "Lock your USDC in the escrow",
     payout: p2p ? "A liquidity provider pays your bank" : "Cash sent to your account",
@@ -603,11 +603,10 @@ export function CashOut({
               sent.
             </p>
           )}
-          {run.done && !saved.some((r) => r.routeId === route.id && r.account === normalizeAccount(account)) && (
-            <button
-              type="button"
-              className="ghost"
-              onClick={() =>
+          {run.done && (
+            <SaveAccount
+              saved={saved.some((r) => r.routeId === route.id && r.account === normalizeAccount(account))}
+              onSave={() =>
                 void vault((v) =>
                   v.add({
                     routeId: route.id,
@@ -617,9 +616,7 @@ export function CashOut({
                   }),
                 )
               }
-            >
-              Save this account for next time
-            </button>
+            />
           )}
           {run.done ? (
             <details className="more">
@@ -725,12 +722,35 @@ function Receipt({ txs }: { txs: Run["txs"] }) {
 function Stages({ run, chain }: { run: Run; chain: Source }) {
   return (
     <ol className="stages">
-      {steps(run.stages, run.at, stepOf).map(({ key, state }) => (
+      {steps(run.stages, run.at, (id) => cashOutStep(id, chain.kind === "native") as StepId).map(({ key, state }) => (
         <li key={key} className={state === "now" && run.error ? "" : state}>
           {stepLabel(key, chain, run.p2p)}
         </li>
       ))}
     </ol>
+  );
+}
+
+/** A clear secondary button that turns into a saved mark once the account is stored. */
+export function SaveAccount({ saved, onSave }: { saved: boolean; onSave: () => void }) {
+  return (
+    <button type="button" className="save" onClick={onSave} disabled={saved} aria-pressed={saved}>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        {saved ? (
+          <path
+            d="M5 12.5l4.5 4.5L19 7.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : (
+          <path d="M7 4h10v16l-5-3.5L7 20z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        )}
+      </svg>
+      {saved ? "Saved" : "Save this account for next time"}
+    </button>
   );
 }
 

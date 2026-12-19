@@ -454,6 +454,27 @@ button.ghost {
   color: var(--ink);
   margin-top: 8px;
 }
+button.save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  background: var(--white);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+}
+button.save:hover {
+  background: var(--pink-100);
+  border-color: var(--pink-600);
+  color: var(--pink-600);
+}
+button.save:disabled {
+  background: var(--white);
+  border-color: var(--line);
+  color: var(--pink-600);
+  cursor: default;
+}
 button.link {
   display: inline;
   width: auto;

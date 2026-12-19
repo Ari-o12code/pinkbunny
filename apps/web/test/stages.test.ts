@@ -23,9 +23,12 @@ describe("connect step", () => {
   it("is never its own step on any route", () => {
     for (const kind of ["bridge", "native", "held"] as const)
       for (const p2p of [false, true]) {
-        const keys = steps(stagesFor(kind, p2p), 0, cashOutStep).map((s) => s.key);
+        const keys = steps(stagesFor(kind, p2p), 0, (id) => cashOutStep(id, kind === "native")).map((s) => s.key);
         expect(keys).not.toContain("connect");
         expect(keys[0]).toBe("details");
+        // Every route that moves the user's own funds keeps a step for approving it in the wallet.
+        if (kind === "native" && !p2p) expect(keys).toEqual(["details", "approve", "payout"]);
+        if (kind === "bridge") expect(keys).toContain("send");
       }
     for (const kind of ["bridge", "native"] as const) {
       const st = checkoutStages(kind);
