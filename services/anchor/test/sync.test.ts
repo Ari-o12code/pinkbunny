@@ -60,6 +60,15 @@ describe("payment catch-up", () => {
     expect(await syncPayments(pages, store, dist)).toBe(0);
   });
 
+  it("pays out a withdrawal sent as an XLM swap", async () => {
+    const store = new MemoryStore();
+    await store.setCursor("0");
+    await store.put(pending("m1"));
+    const swap = { ...record("1", "m1"), type: "path_payment_strict_receive", source_asset_type: "native" };
+    expect(await syncPayments(fakePages([swap]), store, dist)).toBe(1);
+    expect((await store.get("m1"))?.status).toBe("completed");
+  });
+
   it("sends a short payment back and keeps the request open", async () => {
     const store = new MemoryStore();
     await store.setCursor("0");

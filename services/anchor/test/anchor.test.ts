@@ -451,8 +451,13 @@ describe("payment watcher", () => {
     expect(toIncoming(base)).toMatchObject({ to: dist, amount: "10.0000000", memo: "m1", memoType: "text" });
   });
 
+  it.each(["path_payment_strict_receive", "path_payment_strict_send"])("maps a %s by what arrives", (type) => {
+    const swap = { ...base, type, amount: "0.1000000", source_amount: "0.0451052", source_asset_type: "native" };
+    expect(toIncoming(swap)).toMatchObject({ assetCode: "USDC", amount: "0.1000000", memo: "m1" });
+  });
+
   it.each([
-    ["path payment", { type: "path_payment_strict_receive" }],
+    ["account merge", { type: "account_merge" }],
     ["failed tx", { transaction_successful: false }],
     ["native asset", { asset_code: undefined, asset_issuer: undefined, asset_type: "native" }],
   ])("ignores a %s", (_, patch) => {

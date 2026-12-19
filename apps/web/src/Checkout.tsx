@@ -5,7 +5,7 @@ import { bridgeTime } from "./services/flow";
 import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
 import { FeeInfo } from "./FeeInfo";
 import { TxLink } from "./TxLink";
-import { steps } from "./stages";
+import { checkoutStep, steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
 import { WalletLine } from "./ConnectWallet";
@@ -56,9 +56,8 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
   }, []);
   if (!order) return <p className="err">This checkout link is missing the merchant or the amount.</p>;
-  const label = (id: Exclude<CheckoutStage, "bridge">) =>
+  const label = (id: Exclude<CheckoutStage, "bridge" | "connect">) =>
     ({
-      connect: `Connect ${chain.wallet}`,
       send: `Send USDC from ${chain.label}`,
       pay: "Pay on Stellar",
     })[id];
@@ -168,7 +167,11 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     <div>
       <h2>{done ? "Paid" : run.error ? "Stopped" : "Paying"}</h2>
       <ol className="stages">
-        {steps(run.stages, run.at, (id) => (id === "bridge" ? "send" : id)).map(({ key, state }) => (
+        {steps(
+          run.stages,
+          run.at,
+          (id) => checkoutStep(id, run.stages[1]) as Exclude<CheckoutStage, "bridge" | "connect">,
+        ).map(({ key, state }) => (
           <li key={key} className={state === "now" && run.error ? "" : state}>
             {label(key)}
           </li>

@@ -17,9 +17,11 @@ export interface PaymentRecord {
   transaction_attr?: { memo?: string; memo_type?: string };
 }
 
-// Plain payments only. Path payments and account merges are ignored.
+// Swaps count by the asset and amount that arrive. Account merges are ignored.
+const PAYMENTS = new Set(["payment", "path_payment_strict_receive", "path_payment_strict_send"]);
+
 export function toIncoming(r: PaymentRecord): IncomingPayment | null {
-  if (r.type !== "payment" || r.transaction_successful === false) return null;
+  if (!PAYMENTS.has(r.type) || r.transaction_successful === false) return null;
   if (!r.from || !r.to || !r.amount || !r.asset_code || !r.asset_issuer) return null;
   return {
     txHash: r.transaction_hash,

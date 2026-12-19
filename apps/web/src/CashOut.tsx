@@ -13,7 +13,7 @@ import {
 import { lastSendStore } from "./services/lastSend";
 import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { FeeInfo } from "./FeeInfo";
-import { steps } from "./stages";
+import { cashOutStep, steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
 import { WalletLine } from "./ConnectWallet";
@@ -49,11 +49,8 @@ import {
 } from "./validate";
 
 type Step = "form" | "review" | "track";
-type StepId = "connect" | "details" | "send" | "lock" | "payout";
-const stepOf = (id: StageId): StepId =>
-  (({ account: "connect", bridge: "send", pay: "payout", confirm: "payout" }) as Partial<Record<StageId, StepId>>)[
-    id
-  ] ?? (id as StepId);
+type StepId = "details" | "send" | "lock" | "payout";
+const stepOf = (id: StageId) => cashOutStep(id) as StepId;
 type Source = Omit<SourceChain, "kind"> & { kind: SourceKind };
 const HELD: Source = { id: "held", label: "your PinkBunny account", wallet: "PinkBunny", kind: "held" };
 const chainLabel = (id?: string) => CHAINS.find((c) => c.id === id)?.label;
@@ -62,7 +59,6 @@ const heldAmount = (held: number) => units6ToString(BigInt(Math.floor(held * 1e6
 
 const stepLabel = (id: StepId, c: Source, p2p: boolean) =>
   ({
-    connect: `Connect ${c.wallet}`,
     details: "Add your payout details",
     send: `Send USDC from ${c.label}`,
     lock: "Lock your USDC in the escrow",

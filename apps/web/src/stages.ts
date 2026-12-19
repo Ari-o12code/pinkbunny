@@ -14,3 +14,9 @@ export function steps<S, T>(stages: S[], at: number, stepOf: (s: S) => T): StepV
   });
   return out.map(({ key, first, last }) => ({ key, state: at > last ? "done" : at >= first ? "now" : "" }));
 }
+
+/** Connecting folds into the next step, since the top button already does it. */
+export const cashOutStep = (id: string) =>
+  ({ connect: "details", account: "details", bridge: "send", pay: "payout", confirm: "payout" })[id] ?? id;
+
+export const checkoutStep = (id: string, next: string) => (id === "connect" ? next : id === "bridge" ? "send" : id);

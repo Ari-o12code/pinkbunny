@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { explorerUrl } from "../src/chains";
-import { steps } from "../src/stages";
+import { checkoutStages } from "../src/services/checkout";
+import { stagesFor } from "../src/services/flow";
+import { cashOutStep, checkoutStep, steps } from "../src/stages";
 
 const stepOf = (s: string) => ({ account: "connect", bridge: "send", pay: "payout" })[s] ?? s;
 const stages = ["connect", "account", "details", "send", "bridge", "pay", "payout"];
@@ -14,6 +16,23 @@ describe("steps", () => {
     expect(steps(stages, 4, stepOf).map((s) => s.state)).toEqual(["done", "done", "now", ""]);
     expect(steps(stages, 5, stepOf).map((s) => s.state)).toEqual(["done", "done", "done", "now"]);
     expect(steps(stages, 7, stepOf).every((s) => s.state === "done")).toBe(true);
+  });
+});
+
+describe("connect step", () => {
+  it("is never its own step on any route", () => {
+    for (const kind of ["bridge", "native", "held"] as const)
+      for (const p2p of [false, true]) {
+        const keys = steps(stagesFor(kind, p2p), 0, cashOutStep).map((s) => s.key);
+        expect(keys).not.toContain("connect");
+        expect(keys[0]).toBe("details");
+      }
+    for (const kind of ["bridge", "native"] as const) {
+      const st = checkoutStages(kind);
+      const view = steps(st, 0, (id) => checkoutStep(id, st[1]));
+      expect(view.map((s) => s.key)).toEqual(kind === "native" ? ["pay"] : ["send"]);
+      expect(view[0].state).toBe("now");
+    }
   });
 });
 
