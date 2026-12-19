@@ -36,7 +36,7 @@ export function Illustration() {
               path={PATH}
               dur="3.6s"
               repeatCount="indefinite"
-              keyPoints="0;1;1"
+              keyPoints="0.15;0.9;0.9"
               keyTimes="0;0.75;1"
               calcMode="linear"
             />
