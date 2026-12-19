@@ -28,7 +28,7 @@ import {
 } from "./wallets/session";
 import { last4, liveVault, type Recipient } from "./services/recipients";
 import { SpeedResult } from "./SpeedBunny";
-import { transferTiming, type StageTimes } from "./services/timing";
+import { ranFast, transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, PAYOUT_DETAIL, ROUTES, type Route } from "./routes";
 import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
 import { CHAINS, explorerUrl, type SourceChain } from "./chains";
@@ -592,7 +592,7 @@ export function CashOut({
           {run.done && timing && (
             <SpeedResult
               timing={timing}
-              fast={run.fast}
+              fast={ranFast(run.fast, chain.kind)}
               held={run.held}
               arrived={run.p2p ? "Paid to your bank" : "Payout sent"}
             />

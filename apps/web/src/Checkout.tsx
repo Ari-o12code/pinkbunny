@@ -11,7 +11,7 @@ import { reportError } from "./services/report";
 import { WalletLine } from "./ConnectWallet";
 import { chainFor, fits, onConnect, openPicker, setSource, useNeedsWallet, useWallet } from "./wallets/session";
 import { SpeedResult } from "./SpeedBunny";
-import { transferTiming, type StageTimes } from "./services/timing";
+import { ranFast, transferTiming, type StageTimes } from "./services/timing";
 import { formatFee, parseUsdc } from "./validate";
 
 export interface Order {
@@ -178,7 +178,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
         ))}
       </ol>
       {run.note && !run.error && <p>{run.note}</p>}
-      {done && timing && <SpeedResult timing={timing} fast={run.fast} arrived="Paid" />}
+      {done && timing && <SpeedResult timing={timing} fast={ranFast(run.fast, chain.kind)} arrived="Paid" />}
       {done && (
         <p>
           {short(order.merchant)} received {run.received} USDC.{" "}

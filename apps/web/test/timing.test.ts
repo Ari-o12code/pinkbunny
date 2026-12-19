@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, transferTiming } from "../src/services/timing";
+import { formatDuration, ranFast, transferTiming } from "../src/services/timing";
 
 describe("transferTiming", () => {
   it("times a bridged cash-out from the burn", () => {
@@ -28,4 +28,13 @@ describe("formatDuration", () => {
     [60_000, "1 min"],
     [130_000, "2 min 10 s"],
   ])("%i ms", (ms, text) => expect(formatDuration(ms)).toBe(text));
+});
+
+describe("ranFast", () => {
+  it("shows the speeding bunny for Stellar and held sends, and for bridges only on CCTP Fast", () => {
+    expect(ranFast(false, "native")).toBe(true);
+    expect(ranFast(false, "held")).toBe(true);
+    expect(ranFast(true, "bridge")).toBe(true);
+    expect(ranFast(false, "bridge")).toBe(false);
+  });
 });

@@ -25,3 +25,6 @@ export function formatDuration(ms: number) {
   const rest = s % 60;
   return rest ? `${m} min ${rest} s` : `${m} min`;
 }
+
+/** The speeding bunny shows for CCTP Fast, and for sends that never cross chains, which are fast by nature. */
+export const ranFast = (cctpFast: boolean, kind: "bridge" | "native" | "held") => cctpFast || kind !== "bridge";
