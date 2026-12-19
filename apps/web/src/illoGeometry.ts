@@ -3,6 +3,9 @@ export const PHONE_RIGHT = 106;
 export const BANK_LEFT = 260;
 /** How far the bunny drawing reaches left and right of its centre, coin included. */
 export const BUNNY_SPAN = { left: -31, right: 21 };
-export const TRAIL = "M112 96 C 165 30, 215 30, 256 90";
-// The bunny's centre stays between the phone and the bank, so its body never covers either.
-export const HOP = "M142 100 C 175 48, 205 48, 232 96";
+/** From the bunny's centre down to the soles of its feet. */
+export const FEET = 23;
+// The dashed line starts beside the phone and ends beside the bank, so a bunny on it covers neither.
+export const TRAIL = "M140 118 C 170 62, 208 62, 236 112";
+// The bunny's centre rides FEET above the line, so its feet stay on the dashes.
+export const HOP = "M140 95 C 170 39, 208 39, 236 89";

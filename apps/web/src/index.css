@@ -63,14 +63,16 @@ body {
   min-width: 0;
 }
 h1 {
-  font-size: clamp(26px, 3.6vw, 40px);
+  font-size: clamp(30px, 4.5vw, 46px);
   line-height: 1.08;
   margin: 0 0 14px;
   letter-spacing: -0.02em;
 }
 .hero {
-  color: var(--ink);
-  padding: 8px 0 0;
+  background: var(--dots-light) 8px 8px var(--pink-500);
+  color: var(--white);
+  border-radius: 24px;
+  padding: 32px;
   display: flex;
   flex-direction: column;
   align-self: stretch;
@@ -153,19 +155,27 @@ h2 {
   .hero.below {
     display: flex;
   }
+  /* On phones the heading sits on white so the form shows sooner. */
   .hero:not(.below) {
     padding: 0;
+    background: none;
+    color: var(--ink);
+    border-radius: 0;
   }
   .hero:not(.below) h1 {
     margin: 0;
     font-size: 24px;
+  }
+  .hero:not(.below) .narrow {
+    color: var(--muted);
+    font-size: 16px;
   }
   .hero .narrow {
     margin: 8px 0 0;
   }
 }
 .hero > p {
-  color: var(--muted);
+  color: var(--pink-100);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.4;
@@ -766,8 +776,11 @@ body.standalone .widget {
     padding-left: 16px;
     padding-right: 16px;
   }
+  .hero {
+    padding: 24px 20px;
+  }
   .hero > p {
-    font-size: 16px;
+    font-size: 18px;
   }
   .card {
     padding: 20px 16px;
