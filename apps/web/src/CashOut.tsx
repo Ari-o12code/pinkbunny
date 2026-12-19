@@ -95,8 +95,19 @@ export interface Preset {
 }
 export type CashOutEvent = { event: "stage"; stage: StageId } | { event: "done" } | { event: "error" };
 
-export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (e: CashOutEvent) => void }) {
-  const [chainId, setChainId] = useState(CHAINS.some((c) => c.id === preset.chainId) ? preset.chainId! : CHAINS[0].id);
+export function CashOut({
+  preset = {},
+  startChain,
+  onEvent,
+}: {
+  preset?: Preset;
+  /** The chain to start on, which people can still change. */
+  startChain?: string;
+  onEvent?: (e: CashOutEvent) => void;
+}) {
+  const [chainId, setChainId] = useState(
+    CHAINS.some((c) => c.id === preset.chainId) ? preset.chainId! : (startChain ?? CHAINS[0].id),
+  );
   const [routeId, setRouteId] = useState(ROUTES.some((r) => r.id === preset.routeId) ? preset.routeId! : ROUTES[0].id);
   const [amount, setAmount] = useState(preset.amount ?? defaultAmount(ROUTES.find((r) => r.id === routeId)!.currency));
   const [account, setAccount] = useState("");

@@ -2,6 +2,7 @@ import { APP_NAME, DEMO_SHOP, TAGLINE } from "./brand";
 import { BunnyMark } from "./BunnyMark";
 import { ConnectWallet } from "./ConnectWallet";
 import { CashOut } from "./CashOut";
+import { CHAINS } from "./chains";
 import { Illustration } from "./Illustration";
 
 const STEPS = [
@@ -9,6 +10,23 @@ const STEPS = [
   "It settles on Stellar in under a minute. We cover the fees on Stellar.",
   "Cash lands in your bank or mobile money account.",
 ];
+
+// A wallet's in-app browser opens the site with ?from=<chain>, so the form starts on the chain the person chose.
+const from = new URLSearchParams(location.search).get("from") ?? undefined;
+const startChain = CHAINS.some((c) => c.id === from) ? from : undefined;
+
+function HowItWorks() {
+  return (
+    <>
+      <Illustration />
+      <ol className="how">
+        {STEPS.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+    </>
+  );
+}
 
 export default function App() {
   return (
@@ -23,19 +41,21 @@ export default function App() {
       <main className="grid">
         <section className="hero">
           <h1>{TAGLINE}</h1>
-          <p>
+          <p className="wide">
             Pick your bank or mobile money account and approve in your wallet. You don't need a Stellar wallet to start.
           </p>
-          <Illustration />
-          <ol className="how">
-            {STEPS.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ol>
+          <p className="narrow">Approve in your wallet. Cash lands in your bank.</p>
+          <HowItWorks />
         </section>
 
         <section className="card" aria-live="polite">
-          <CashOut />
+          <CashOut startChain={startChain} />
+        </section>
+
+        {/* On phones the form comes first, so the walkthrough sits under it. */}
+        <section className="hero below" aria-label="How it works">
+          <h2>How it works</h2>
+          <HowItWorks />
         </section>
       </main>
 

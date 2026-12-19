@@ -5,6 +5,18 @@ Entry for Stellar Hacks: Full Orbit.
 Send USDC on Solana, Base, Ethereum or Stellar, settle through Stellar, receive a bank or mobile-money payout.
 Testnet and devnet only.
 
+## Who It Is For
+
+- People who hold USDC on Solana, Base, Ethereum or Stellar and want it in a local bank or mobile-money account.
+- Apps that pay their users in USDC. The widget adds a cash-out, and the checkout takes payments from any of the four chains.
+
+## What Is Real and What Is Simulated
+
+- Every transfer between chains is a real Circle CCTP transfer on testnet and devnet.
+- Naira payouts are real Paystack test-mode transfers.
+- Cedi, lira and US dollar payouts are simulated by our own anchor. No money leaves it.
+- The P2P route uses a real escrow contract on Stellar testnet. Our own anchor acts as the liquidity provider and pays through the Paystack test sandbox.
+
 ## Layout
 
 - `packages/core`: CCTP bridge pieces shared by the cash-out site and the checkout widget

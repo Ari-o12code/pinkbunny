@@ -1,6 +1,7 @@
 // The top-right wallet pill and the picker, which lists only wallets for the chain chosen to send from.
 import { useEffect, useState } from "react";
 import { userMessage } from "./errors";
+import { onPhone, walletAppLinks } from "./wallets/deeplinks";
 import {
   KIND_LABEL,
   connectWallet,
@@ -133,6 +134,8 @@ function SheetBody() {
             {groups.length === 0 ? (
               searching ? (
                 <p>Looking for wallets…</p>
+              ) : onPhone() ? (
+                <PhoneWallets kind={kind} chainId={source} />
               ) : (
                 <p className="err">{NONE}</p>
               )
@@ -166,6 +169,26 @@ function SheetBody() {
         </button>
       </div>
     </div>
+  );
+}
+
+/** On a phone, open PinkBunny inside a wallet app, which has the wallet built in. */
+function PhoneWallets({ kind, chainId }: { kind: WalletKind; chainId: string }) {
+  const links = walletAppLinks(kind, location.origin, chainId);
+  if (!links.length) return <p className="err">For Stellar, open PinkBunny on a computer with the Varial extension.</p>;
+  return (
+    <>
+      <p>Open PinkBunny in your wallet app to connect.</p>
+      <ul className="wallets">
+        {links.map((l) => (
+          <li key={l.name}>
+            <a className="wallet-app" href={l.href} rel="noopener noreferrer">
+              Open in {l.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
