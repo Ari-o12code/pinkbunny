@@ -317,6 +317,75 @@ legend {
   margin-top: 8px;
   font-size: 13px;
 }
+.saved {
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.saved > span {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.saved-one {
+  display: inline-flex;
+  align-items: stretch;
+}
+.saved-one .chip {
+  border-radius: 12px 0 0 12px;
+  border-right: 0;
+}
+button.drop {
+  width: auto;
+  padding: 0 10px;
+  border-radius: 0 12px 12px 0;
+  border: 2px solid var(--line);
+  border-left: 0;
+  background: var(--white);
+  color: var(--muted);
+}
+button.drop:hover {
+  background: var(--pink-100);
+  color: var(--pink-600);
+}
+.alert {
+  display: grid;
+  gap: 4px;
+  padding: 20px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--white);
+}
+.alert > span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pink-100);
+}
+.alert > strong {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.alert p {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.alert small {
+  color: #cfcfcf;
+}
+.sim {
+  font-size: 13px;
+  color: var(--pink-600);
+}
+details.more {
+  margin: 12px 0;
+  font-size: 14px;
+}
+details.more summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
 .quote {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -569,6 +638,12 @@ button.pill:hover {
 .sheet small {
   display: block;
   margin-top: 4px;
+  color: var(--muted);
+}
+.wgroup h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--muted);
 }
 .wallets {

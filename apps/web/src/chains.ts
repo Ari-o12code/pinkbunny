@@ -5,7 +5,7 @@ export const CHAINS: SourceChain[] = [
   { id: "solana", label: "Solana", wallet: "Phantom", kind: "bridge" },
   { id: "base", label: "Base", wallet: "your wallet", kind: "bridge" },
   { id: "ethereum", label: "Ethereum", wallet: "your wallet", kind: "bridge" },
-  { id: "stellar", label: "Stellar", wallet: "Freighter", kind: "native" },
+  { id: "stellar", label: "Stellar", wallet: "Varial", kind: "native" },
 ];
 
 const EXPLORER: Record<string, (hash: string) => string> = {

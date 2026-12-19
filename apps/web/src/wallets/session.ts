@@ -24,6 +24,8 @@ export interface WalletBackend {
 export const kindOf = (chainId: string): WalletKind =>
   chainId === "solana" ? "solana" : chainId === "stellar" ? "stellar" : "evm";
 export const KIND_LABEL: Record<WalletKind, string> = { evm: "Base or Ethereum", solana: "Solana", stellar: "Stellar" };
+/** The chain to send from when a wallet of this kind connects. */
+export const chainFor = (kind: WalletKind) => (kind === "evm" ? "base" : kind);
 export const fits = (c: Connected | null, chainId: string) => !!c && c.kind === kindOf(chainId);
 export const shortAddress = (a: string) => {
   const head = a.startsWith("0x") ? 6 : 4;
@@ -47,6 +49,9 @@ export const useWallet = () => useSyncExternalStore(subscribe, walletState);
 /** True when the chain chosen to send from still needs a wallet connected. */
 export const useNeedsWallet = (chainId: string) => !fits(useWallet().connected, chainId);
 export const setSource = (chainId: string) => state.source !== chainId && set({ source: chainId });
+const joiners = new Set<(c: Connected) => void>();
+/** Called with each wallet that connects or comes back from an earlier visit. */
+export const onConnect = (f: (c: Connected) => void) => (joiners.add(f), () => void joiners.delete(f));
 export const openPicker = (open = true) => set({ picking: open });
 
 const evmFound = async (id: string) => {
@@ -60,8 +65,9 @@ export const liveWallets: WalletBackend = {
   async list(kind) {
     if (kind === "solana") return solanaWallets().map((w) => ({ id: w.name, name: w.name, icon: safeIcon(w.icon) }));
     if (kind === "evm") return (await discoverEvm()).map(({ id, name, icon }) => ({ id, name, icon }));
-    const { isConnected } = await import("@stellar/freighter-api");
-    return (await isConnected()).isConnected ? [{ id: "freighter", name: "Freighter" }] : [];
+    const { isConnected } = await import("@stellar/varial-sdk");
+    // The id stays "freighter" so a pick saved before the rename still restores.
+    return (await isConnected()).isConnected ? [{ id: "freighter", name: "Varial" }] : [];
   },
   async connect(kind, id, silent) {
     if (kind === "solana") {
@@ -83,13 +89,13 @@ export const liveWallets: WalletBackend = {
       return { kind, id, name, icon, address };
     }
     if (silent) {
-      const f = await import("@stellar/freighter-api");
+      const f = await import("@stellar/varial-sdk");
       if (!(await f.isAllowed()).isAllowed) return null;
       const { address } = await f.getAddress();
-      return address ? { kind, id, name: "Freighter", address } : null;
+      return address ? { kind, id, name: "Varial", address } : null;
     }
-    const signer = await (await import("./freighter")).connectFreighter();
-    return { kind, id, name: "Freighter", address: signer.publicKey() };
+    const signer = await (await import("./varial")).connectVarial();
+    return { kind, id, name: "Varial", address: signer.publicKey() };
   },
   async disconnect(c) {
     if (c.kind === "solana")
@@ -97,6 +103,7 @@ export const liveWallets: WalletBackend = {
         .find((w) => w.name === c.id)
         ?.features["standard:disconnect"]?.disconnect()
         .catch(() => undefined);
+    if (c.kind === "stellar") await (await import("@stellar/varial-sdk")).disconnect().catch(() => undefined);
     if (c.kind === "evm")
       await evmProvider(c.id)
         .then((p) => p.request({ method: "wallet_revokePermissions", params: [{ eth_accounts: {} }] } as never))
@@ -110,6 +117,7 @@ export async function connectWallet(kind: WalletKind, id: string, b: WalletBacke
   remember(kind, id);
   remember("last", kind);
   set({ connected: c, picking: false });
+  joiners.forEach((f) => f(c));
   return c;
 }
 
@@ -126,5 +134,8 @@ export async function restoreWallet(b: WalletBackend = liveWallets) {
   const id = kind && remembered(kind);
   if (!kind || !id || state.connected) return;
   const c = await b.connect(kind, id, true).catch(() => null);
-  if (c && !state.connected) set({ connected: c });
+  if (c && !state.connected) {
+    set({ connected: c });
+    joiners.forEach((f) => f(c));
+  }
 }

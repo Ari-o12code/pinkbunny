@@ -39,7 +39,7 @@ const TEST_ACCOUNTS: Record<string, string> = {
   USD: "123456789",
 };
 const TEST_ACCOUNT = TEST_ACCOUNTS[CURRENCY];
-// "stellar": cash out from the user's own funded Stellar wallet, as Freighter does, instead of a sponsored account.
+// "stellar": cash out from the user's own funded Stellar wallet, as Varial does, instead of a sponsored account.
 const OWN_WALLET = process.env.ROUTE?.trim() === "stellar";
 const RELAYER = `https://${SITE}/relayer`;
 const horizon = new Horizon.Server(STELLAR.horizon);
@@ -184,7 +184,7 @@ async function main() {
 
   const toml = await readAnchorToml(SITE);
   const token = await sep10Token(SITE, toml, OWN_WALLET ? walletSigner(user) : user);
-  log(`E4 signed in to the anchor with SEP-10${OWN_WALLET ? " from an own wallet, signed like Freighter" : ""}`);
+  log(`E4 signed in to the anchor with SEP-10${OWN_WALLET ? " from an own wallet, signed like Varial" : ""}`);
 
   const id = await startPayout(toml, token, user.publicKey());
 

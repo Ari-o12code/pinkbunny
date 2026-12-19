@@ -17,7 +17,16 @@ import { steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
 import { WalletLine } from "./ConnectWallet";
-import { openPicker, setSource, useNeedsWallet, useWallet as useConnected } from "./wallets/session";
+import {
+  chainFor,
+  fits,
+  openPicker,
+  setSource,
+  useNeedsWallet,
+  useWallet as useConnected,
+  onConnect,
+} from "./wallets/session";
+import { last4, liveVault, type Recipient } from "./services/recipients";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, PAYOUT_DETAIL, ROUTES, type Route } from "./routes";
@@ -108,6 +117,31 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
   const needsWallet = useNeedsWallet(chainId) && !fromHeld;
   const { connected } = useConnected();
   useEffect(() => void setSource(chainId), [chainId]);
+  // A newly connected wallet picks the chain it sends from. People can still change it after.
+  useEffect(
+    () =>
+      onConnect((c) => {
+        if (!preset.lock && !preset.chainId) setChainId((cur) => (fits(c, cur) ? cur : chainFor(c.kind)));
+      }),
+    [preset.lock, preset.chainId],
+  );
+  const [saved, setSaved] = useState<Recipient[]>([]);
+  useEffect(() => {
+    liveVault()
+      .then((v) => v.load())
+      .then(setSaved, () => setSaved([]));
+  }, []);
+  const vault = (f: (v: Awaited<ReturnType<typeof liveVault>>) => Promise<Recipient[]>) =>
+    liveVault()
+      .then(f)
+      .then(setSaved, () => undefined);
+  const fillSaved = (r: Recipient) => {
+    const to = ROUTES.find((x) => x.id === r.routeId);
+    if (!to) return;
+    pickRoute(to);
+    setAccount(r.account);
+    if (r.bankCode) setBankCode(r.bankCode);
+  };
 
   useEffect(() => {
     if (!route.p2p || !route.anchor || askedP2p.current) return;
@@ -332,6 +366,28 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
           {!fromHeld && (
             <Waiting held={waiting} from={last ? (chainLabel(last.chain) ?? "") : undefined} onFinish={finishHeld} />
           )}
+          {!fromHeld && !preset.lock && saved.length > 0 && (
+            <div className="saved">
+              <span>Send again</span>
+              <div className="chips">
+                {saved.map((r) => (
+                  <span key={r.id} className="saved-one">
+                    <button type="button" className="chip" onClick={() => fillSaved(r)}>
+                      {savedLabel(r)}
+                    </button>
+                    <button
+                      type="button"
+                      className="drop"
+                      aria-label={`Remove ${savedLabel(r)}`}
+                      onClick={() => void vault((v) => v.remove(r.id))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="headline">
             <span>You get about</span>
             <strong>{money(q.receive, route.currency)}</strong>
@@ -507,7 +563,23 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
 
       {step === "track" && run && (
         <div>
-          <h2>{run.done ? "Money sent" : run.error ? "Stopped" : "On its way"}</h2>
+          {run.done ? (
+            <div className="alert">
+              <span>Money sent</span>
+              <strong>{money(q.receive, route.currency)}</strong>
+              <p>
+                To {route.label} {last4(account)}
+              </p>
+              <small>
+                From {formatUsdc(q.units)} USDC on {chain.label}
+                {run.endAt
+                  ? ` at ${new Date(run.endAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                  : ""}
+              </small>
+            </div>
+          ) : (
+            <h2>{run.error ? "Stopped" : "On its way"}</h2>
+          )}
           {run.done && timing && (
             <SpeedResult
               timing={timing}
@@ -516,14 +588,39 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
               arrived={run.p2p ? "Paid to your bank" : "Payout sent"}
             />
           )}
-          {run.done && <Receipt txs={run.txs} simulated={!!route.simulated} currency={route.currency} />}
-          <ol className="stages">
-            {steps(run.stages, run.at, stepOf).map(({ key, state }) => (
-              <li key={key} className={state === "now" && run.error ? "" : state}>
-                {stepLabel(key, chain, run.p2p)}
-              </li>
-            ))}
-          </ol>
+          {run.done && route.simulated && (
+            <p className="sim">
+              Testnet {route.currency} payouts are simulated, so your USDC went to PinkBunny and no {route.currency} was
+              sent.
+            </p>
+          )}
+          {run.done && !saved.some((r) => r.routeId === route.id && r.account === normalizeAccount(account)) && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() =>
+                void vault((v) =>
+                  v.add({
+                    routeId: route.id,
+                    account: normalizeAccount(account),
+                    bankCode: route.p2p ? bankCode : undefined,
+                    bankName: route.p2p ? banks.find((b) => b.code === bankCode)?.name : undefined,
+                  }),
+                )
+              }
+            >
+              Save this account for next time
+            </button>
+          )}
+          {run.done ? (
+            <details className="more">
+              <summary>Details</summary>
+              <Receipt txs={run.txs} />
+              <Stages run={run} chain={chain} />
+            </details>
+          ) : (
+            <Stages run={run} chain={chain} />
+          )}
           {run.note && !run.error && <p>{run.note}</p>}
           {run.detailsUrl && !run.error && run.at === run.stages.indexOf("details") && (
             <p>
@@ -599,31 +696,39 @@ const money = (n: number, cur: string) => (SYMBOL[cur] ? `${SYMBOL[cur]}${fmt(n)
 
 const PLACE: Record<string, string> = { solana: "Solana", base: "Base", ethereum: "Ethereum", stellar: "Stellar" };
 
-function Receipt({ txs, simulated, currency }: { txs: Run["txs"]; simulated: boolean; currency: string }) {
+function Receipt({ txs }: { txs: Run["txs"] }) {
   const links = txs.flatMap(({ where, hash }) => {
     const href = explorerUrl(where, hash);
     return href ? [{ href, label: where === "stellar" ? "Paid on Stellar" : `Sent on ${PLACE[where] ?? where}` }] : [];
   });
-  if (!links.length && !simulated) return null;
+  if (!links.length) return null;
   return (
-    <div className="receipt">
-      {links.length > 0 && (
-        <p className="txlinks">
-          {links.map((l) => (
-            <TxLink key={l.href} href={l.href}>
-              {l.label}
-            </TxLink>
-          ))}
-        </p>
-      )}
-      {simulated && (
-        <small>
-          Testnet {currency} payouts are simulated, so your USDC went to PinkBunny and no {currency} was sent.
-        </small>
-      )}
-    </div>
+    <p className="txlinks">
+      {links.map((l) => (
+        <TxLink key={l.href} href={l.href}>
+          {l.label}
+        </TxLink>
+      ))}
+    </p>
   );
 }
+
+function Stages({ run, chain }: { run: Run; chain: Source }) {
+  return (
+    <ol className="stages">
+      {steps(run.stages, run.at, stepOf).map(({ key, state }) => (
+        <li key={key} className={state === "now" && run.error ? "" : state}>
+          {stepLabel(key, chain, run.p2p)}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const savedLabel = (r: Recipient) => {
+  const route = ROUTES.find((x) => x.id === r.routeId);
+  return `${r.bankName ?? route?.label ?? "Account"} ${last4(r.account)}`;
+};
 
 /** `from` is the chain of an unfinished cash-out ("" when unknown); undefined means none is on record. */
 export function Waiting({ held, from, onFinish }: { held: number | "resuming"; from?: string; onFinish?: () => void }) {

@@ -5,14 +5,14 @@ import { STELLAR } from "@cashout/core/src/constants";
 import { signedBy } from "@cashout/core/src/signatures";
 import { payFromWallet, quoteXlm, usdcBalance } from "../src/services/stellarPay";
 
-const freighter = vi.hoisted(() => ({
+const varial = vi.hoisted(() => ({
   isConnected: vi.fn(),
   requestAccess: vi.fn(),
   getNetworkDetails: vi.fn(),
   signTransaction: vi.fn(),
 }));
-vi.mock("@stellar/freighter-api", () => freighter);
-const { connectFreighter } = await import("../src/wallets/freighter");
+vi.mock("@stellar/varial-sdk", () => varial);
+const { connectVarial } = await import("../src/wallets/varial");
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const keySigner = (k: Keypair) => ({ publicKey: () => k.publicKey(), signTx: async (tx: Transaction) => tx.sign(k) });
@@ -73,34 +73,34 @@ describe("paying from a Stellar wallet", () => {
   });
 });
 
-describe("Freighter", () => {
+describe("Varial", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    freighter.isConnected.mockResolvedValue({ isConnected: true });
+    varial.isConnected.mockResolvedValue({ isConnected: true });
   });
   const user = Keypair.random();
-  const signsLikeFreighter = () =>
-    freighter.signTransaction.mockImplementation(async (xdr: string) => {
+  const signsLikeVarial = () =>
+    varial.signTransaction.mockImplementation(async (xdr: string) => {
       const tx = TransactionBuilder.fromXDR(xdr, STELLAR.passphrase) as Transaction;
       tx.sign(user);
       return { signedTxXdr: tx.toXDR(), signerAddress: user.publicKey() };
     });
 
-  it("says Freighter is missing instead of waiting on a prompt that never opens", async () => {
-    freighter.isConnected.mockResolvedValue({ isConnected: false });
-    await expect(connectFreighter()).rejects.toThrow("isn't installed");
-    expect(freighter.requestAccess).not.toHaveBeenCalled();
+  it("says Varial is missing instead of waiting on a prompt that never opens", async () => {
+    varial.isConnected.mockResolvedValue({ isConnected: false });
+    await expect(connectVarial()).rejects.toThrow("isn't installed");
+    expect(varial.requestAccess).not.toHaveBeenCalled();
   });
 
   it("signs an anchor's sign-in challenge so the anchor accepts it", async () => {
-    freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });
-    freighter.getNetworkDetails.mockResolvedValue({ networkPassphrase: STELLAR.passphrase });
-    signsLikeFreighter();
+    varial.requestAccess.mockResolvedValue({ address: user.publicKey() });
+    varial.getNetworkDetails.mockResolvedValue({ networkPassphrase: STELLAR.passphrase });
+    signsLikeVarial();
     const server = Keypair.random();
     const home = "www.pinkbunny.app";
     const challenge = WebAuth.buildChallengeTx(server, user.publicKey(), home, 300, STELLAR.passphrase, home);
     const tx = TransactionBuilder.fromXDR(challenge, STELLAR.passphrase) as Transaction;
-    await (await connectFreighter()).signTx(tx);
+    await (await connectVarial()).signTx(tx);
     const signers = [{ key: user.publicKey(), weight: 1, type: "ed25519_public_key" }] as never;
     expect(
       WebAuth.verifyChallengeTxThreshold(tx.toXDR(), server.publicKey(), STELLAR.passphrase, 1, signers, home, home),
@@ -108,42 +108,42 @@ describe("Freighter", () => {
   });
 
   it("refuses a wallet on another network", async () => {
-    freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });
-    freighter.getNetworkDetails.mockResolvedValue({
+    varial.requestAccess.mockResolvedValue({ address: user.publicKey() });
+    varial.getNetworkDetails.mockResolvedValue({
       networkPassphrase: "Public Global Stellar Network ; September 2015",
     });
-    await expect(connectFreighter()).rejects.toThrow("Testnet");
+    await expect(connectVarial()).rejects.toThrow("Testnet");
   });
 
   it("signs nothing after the wallet moves to mainnet", async () => {
-    freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });
-    freighter.getNetworkDetails.mockResolvedValueOnce({ networkPassphrase: STELLAR.passphrase });
-    freighter.getNetworkDetails.mockResolvedValue({
+    varial.requestAccess.mockResolvedValue({ address: user.publicKey() });
+    varial.getNetworkDetails.mockResolvedValueOnce({ networkPassphrase: STELLAR.passphrase });
+    varial.getNetworkDetails.mockResolvedValue({
       networkPassphrase: "Public Global Stellar Network ; September 2015",
     });
-    const signer = await connectFreighter();
+    const signer = await connectVarial();
     const { f, posted } = horizon();
     await expect(payFromWallet(signer, payout, null, STELLAR.horizon, f)).rejects.toThrow("Switch it to Testnet");
-    expect(freighter.signTransaction).not.toHaveBeenCalled();
+    expect(varial.signTransaction).not.toHaveBeenCalled();
     expect(posted).toHaveLength(0);
   });
 
-  it("keeps Freighter's signature and refuses a changed transaction", async () => {
-    freighter.requestAccess.mockResolvedValue({ address: user.publicKey() });
-    freighter.getNetworkDetails.mockResolvedValue({ networkPassphrase: STELLAR.passphrase });
+  it("keeps Varial's signature and refuses a changed transaction", async () => {
+    varial.requestAccess.mockResolvedValue({ address: user.publicKey() });
+    varial.getNetworkDetails.mockResolvedValue({ networkPassphrase: STELLAR.passphrase });
     const { f, posted } = horizon();
-    freighter.signTransaction.mockImplementation(async (xdr: string) => {
+    varial.signTransaction.mockImplementation(async (xdr: string) => {
       const tx = TransactionBuilder.fromXDR(xdr, STELLAR.passphrase) as Transaction;
       tx.sign(user);
       return { signedTxXdr: tx.toXDR(), signerAddress: user.publicKey() };
     });
-    const signer = await connectFreighter();
+    const signer = await connectVarial();
     await payFromWallet(signer, payout, null, STELLAR.horizon, f);
     expect(signedBy(TransactionBuilder.fromXDR(posted[0], STELLAR.passphrase) as Transaction, user.publicKey())).toBe(
       true,
     );
 
-    freighter.signTransaction.mockImplementation(async (xdr: string) => {
+    varial.signTransaction.mockImplementation(async (xdr: string) => {
       const tx = TransactionBuilder.fromXDR(xdr, STELLAR.passphrase) as Transaction;
       const swapped = new TransactionBuilder(new Account(tx.source, "99"), {
         fee: tx.fee,

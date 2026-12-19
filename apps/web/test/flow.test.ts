@@ -152,7 +152,7 @@ describe("cash-out flow", () => {
     );
   });
 
-  it("pays straight from Freighter for Stellar and links the form when no popup opened", async () => {
+  it("pays straight from Varial for Stellar and links the form when no popup opened", async () => {
     const { d, calls } = deps([READY, { status: "completed" }]);
     const p = progress();
     await runCashOut({ ...base, chain: { id: "stellar", kind: "native" }, popup: null }, d, p.on);

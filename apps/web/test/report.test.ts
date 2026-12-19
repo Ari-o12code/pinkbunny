@@ -6,14 +6,14 @@ describe("reportError", () => {
   it("sends the real error behind the plain line and skips our own messages", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const f = vi.fn(async () => new Response(null, { status: 204 }));
-    reportError(new UserError("Your waiting USDC is less than this amount."), "details", "Freighter", f);
+    reportError(new UserError("Your waiting USDC is less than this amount."), "details", "Varial", f);
     expect(f).not.toHaveBeenCalled();
-    reportError(Object.assign(new Error("token 400"), { name: "AnchorError", status: 400 }), "details", "Freighter", f);
+    reportError(Object.assign(new Error("token 400"), { name: "AnchorError", status: 400 }), "details", "Varial", f);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toMatch(/\/v1\/client-errors$/);
     expect(JSON.parse(String(init.body))).toMatchObject({
       stage: "details",
-      wallet: "Freighter",
+      wallet: "Varial",
       name: "AnchorError",
       message: "token 400 (400)",
     });

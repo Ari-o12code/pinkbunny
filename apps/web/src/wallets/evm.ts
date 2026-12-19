@@ -4,7 +4,7 @@ import { baseSepolia, sepolia } from "viem/chains";
 import { EVM, type EvmChain } from "@cashout/core/src/constants";
 import { buildEvmBurn, guardEvmBurn } from "@cashout/core/src/evmBurn";
 import { STANDARD_PLAN, type BridgePlan } from "@cashout/core/src/bridgeFee";
-import { WalletError } from "./freighter";
+import { WalletError } from "./varial";
 import { lowGas, lowUsdc } from "./shortfall";
 
 const CHAINS = { baseSepolia, ethereumSepolia: sepolia } as const;

@@ -13,17 +13,18 @@ import {
   shortAddress,
   useWallet,
   type Choice,
+  type WalletKind,
 } from "./wallets/session";
 
 const MISSING: Record<string, string> = {
   evm: "No Ethereum wallet in this browser. Add MetaMask, Rabby or Coinbase Wallet, then reload.",
   solana: "No Solana wallet in this browser. Add Phantom and turn on its testnet mode, then reload.",
-  stellar: "Freighter isn't in this browser. Add it, then reload.",
+  stellar: "Varial isn't in this browser. Add it, then reload.",
 };
 const SET_UP: Record<string, string> = {
-  evm: "It will ask to switch to the testnet when you send.",
-  solana: "Turn on its testnet mode before you send.",
-  stellar: "Set it to Testnet before you send.",
+  evm: "Your wallet will ask to switch to the testnet when you send.",
+  solana: "Turn on your wallet's testnet mode before you send.",
+  stellar: "Set Varial to Testnet before you send.",
 };
 
 export function ConnectWallet() {
@@ -62,13 +63,16 @@ function WalletSheet() {
 }
 
 // Mounted fresh on every open, so no list or error carries over.
+const KINDS: WalletKind[] = ["solana", "evm", "stellar"];
+
 function SheetBody() {
   const { source, connected } = useWallet();
   const kind = kindOf(source);
-  const [list, setList] = useState<Choice[] | null>(null);
+  const [lists, setLists] = useState<Partial<Record<WalletKind, Choice[]>> | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
-  const showList = !fits(connected, source) || list !== null;
+  const showList = !fits(connected, source) || switching;
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === "Escape" && openPicker(false);
@@ -77,29 +81,30 @@ function SheetBody() {
   }, []);
 
   useEffect(() => {
-    if (fits(connected, source)) return;
+    if (!showList) return;
     let live = true;
-    liveWallets
-      .list(kind)
-      .catch(() => [])
-      .then((l) => live && setList(l));
+    Promise.all(KINDS.map((k) => liveWallets.list(k).catch(() => []))).then(
+      (found) => live && setLists(Object.fromEntries(KINDS.map((k, i) => [k, found[i]]))),
+    );
     return () => {
       live = false;
     };
-  }, [kind, source, connected]);
+  }, [showList]);
 
-  const pick = async (w: Choice) => {
-    setBusy(w.id);
+  const pick = async (k: WalletKind, w: Choice) => {
+    setBusy(`${k}:${w.id}`);
     setError("");
     try {
-      await connectWallet(kind, w.id);
+      await connectWallet(k, w.id);
     } catch (e) {
       setError(userMessage(e));
     } finally {
       setBusy(undefined);
     }
   };
-  const showChoices = async () => setList(await liveWallets.list(kind).catch(() => []));
+  // The chain chosen to send from comes first; picking another kind's wallet switches the chain.
+  const order = [kind, ...KINDS.filter((k) => k !== kind)];
+  const groups = lists ? order.filter((k) => lists[k]?.length) : [];
 
   return (
     <div className="sheet-back" onClick={(e) => e.target === e.currentTarget && openPicker(false)}>
@@ -111,7 +116,7 @@ function SheetBody() {
               {connected.name}
             </h2>
             <p className="addr">{shortAddress(connected.address)}</p>
-            <button type="button" onClick={showChoices}>
+            <button type="button" onClick={() => setSwitching(true)}>
               Switch wallet
             </button>
             <button
@@ -124,24 +129,29 @@ function SheetBody() {
           </>
         ) : (
           <>
-            <h2>Connect a {KIND_LABEL[kind]} wallet</h2>
-            {list === null ? (
+            <h2>Connect a wallet</h2>
+            {lists === null ? (
               <p>Looking for wallets…</p>
-            ) : list.length === 0 ? (
+            ) : groups.length === 0 ? (
               <p className="err">{MISSING[kind]}</p>
             ) : (
               <>
-                <ul className="wallets">
-                  {list.map((w) => (
-                    <li key={w.id}>
-                      <button type="button" disabled={!!busy} onClick={() => void pick(w)}>
-                        <WalletIcon w={w} />
-                        {busy === w.id ? `Approve in ${w.name}…` : w.name}
-                        {connected?.kind === kind && connected.id === w.id && <span> · connected</span>}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                {groups.map((k) => (
+                  <div key={k} className="wgroup">
+                    <h3>{KIND_LABEL[k]}</h3>
+                    <ul className="wallets">
+                      {lists[k]!.map((w) => (
+                        <li key={w.id}>
+                          <button type="button" disabled={!!busy} onClick={() => void pick(k, w)}>
+                            <WalletIcon w={w} />
+                            {busy === `${k}:${w.id}` ? `Approve in ${w.name}…` : w.name}
+                            {connected?.kind === k && connected.id === w.id && <span> · connected</span>}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
                 <small>{SET_UP[kind]}</small>
               </>
             )}

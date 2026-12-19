@@ -10,7 +10,7 @@ on:
         description: USDC to cash out (blank uses 0.1 for naira, 2 otherwise)
         default: ""
       route:
-        description: Payout route (stellar pays from an own wallet, as Freighter does)
+        description: Payout route (stellar pays from an own wallet, as Varial does)
         type: choice
         options: [sep24, stellar, p2p, checkout]
         default: sep24

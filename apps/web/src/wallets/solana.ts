@@ -7,7 +7,7 @@ import { contractToBytes32 } from "@cashout/core/src/bytes32";
 import { encodeForwarderHookData } from "@cashout/core/src/hookData";
 import { buildDepositForBurnWithHook } from "@cashout/core/src/solanaBurn";
 import { associatedTokenAddress, tokenBalance } from "@cashout/core/src/solanaToken";
-import { WalletError } from "./freighter";
+import { WalletError } from "./varial";
 import { lowGas, lowUsdc } from "./shortfall";
 import {
   SOLANA_CHAIN as CHAIN,

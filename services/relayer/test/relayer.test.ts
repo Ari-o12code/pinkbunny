@@ -470,7 +470,7 @@ describe("client error reports", () => {
       app.request("/v1/client-errors", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ stage: "details", wallet: "Freighter", message: `token 400 for ${g}` }),
+        body: JSON.stringify({ stage: "details", wallet: "Varial", message: `token 400 for ${g}` }),
       });
     for (let i = 0; i < 12; i++) expect((await send()).status).toBe(204);
     expect(warn).toHaveBeenCalledTimes(10);

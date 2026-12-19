@@ -33,8 +33,11 @@ export async function devicePublicKey(store: KeyStore, subtle: SubtleCrypto = cr
   return pair && StrKey.encodeEd25519PublicKey(new Uint8Array(await subtle.exportKey("raw", pair.publicKey)));
 }
 
-/** Keeps the key pair in IndexedDB. CryptoKeys stay non-extractable when stored. */
-export function indexedDbStore(db = "pinkbunny", key = "stellar"): KeyStore {
+/** Keeps a value in IndexedDB. CryptoKeys stay non-extractable when stored. */
+export function indexedDbStore<T = CryptoKeyPair>(
+  db = "pinkbunny",
+  key = "stellar",
+): { get(): Promise<T | undefined>; set(v: T): Promise<void> } {
   const open = () =>
     new Promise<IDBDatabase>((ok, fail) => {
       const r = indexedDB.open(db, 1);
@@ -51,7 +54,7 @@ export function indexedDbStore(db = "pinkbunny", key = "stellar"): KeyStore {
     }).finally(() => d.close());
   };
   return {
-    get: () => run("readonly", (s) => s.get(key) as IDBRequest<CryptoKeyPair | undefined>),
-    set: async (pair) => void (await run("readwrite", (s) => s.put(pair, key))),
+    get: () => run("readonly", (s) => s.get(key) as IDBRequest<T | undefined>),
+    set: async (v) => void (await run("readwrite", (s) => s.put(v, key))),
   };
 }

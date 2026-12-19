@@ -4,7 +4,9 @@ import {
   connectWallet,
   disconnectWallet,
   fits,
+  chainFor,
   kindOf,
+  onConnect,
   openPicker,
   restoreWallet,
   shortAddress,
@@ -102,5 +104,18 @@ describe("the connected wallet", () => {
     localStorage.setItem("pinkbunny:wallet:last", "solana");
     await restoreWallet(backend(() => null).b);
     expect(walletState().connected).toBeNull();
+  });
+
+  it("tells the form which wallet connected, so it can pick that wallet's chain", async () => {
+    const seen: string[] = [];
+    const stop = onConnect((c) => seen.push(chainFor(c.kind)));
+    await connectWallet("solana", "Phantom", backend(() => phantom).b);
+    await connectWallet("evm", "io.rabby", backend(() => rabby).b);
+    await disconnectWallet(backend(() => null).b);
+    localStorage.setItem("pinkbunny:wallet:last", "solana");
+    await restoreWallet(backend(() => phantom).b);
+    stop();
+    await connectWallet("evm", "io.rabby", backend(() => rabby).b);
+    expect(seen).toEqual(["solana", "base", "solana"]);
   });
 });

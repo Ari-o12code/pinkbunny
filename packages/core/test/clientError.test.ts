@@ -7,7 +7,7 @@ describe("clientReport", () => {
     const g = Keypair.random().publicKey();
     const line = clientReport({
       stage: "details",
-      wallet: "Freighter",
+      wallet: "Varial",
       name: "AnchorError",
       message: `token 400 for ${g} tx 0xabcdef0123456789 acct 0123456789 me@x.io ${"A".repeat(60)}\n`,
       build: "1cd6628",

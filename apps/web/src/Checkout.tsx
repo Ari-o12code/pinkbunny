@@ -9,7 +9,7 @@ import { steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
 import { WalletLine } from "./ConnectWallet";
-import { openPicker, setSource, useNeedsWallet, useWallet } from "./wallets/session";
+import { chainFor, fits, onConnect, openPicker, setSource, useNeedsWallet, useWallet } from "./wallets/session";
 import { SpeedResult } from "./SpeedBunny";
 import { transferTiming, type StageTimes } from "./services/timing";
 import { formatFee, parseUsdc } from "./validate";
@@ -45,6 +45,13 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
   const needsWallet = useNeedsWallet(chainId);
   const { connected } = useWallet();
   useEffect(() => void setSource(chainId), [chainId]);
+  useEffect(
+    () =>
+      onConnect((c) => {
+        if (!order?.chainId) setChainId((cur) => (fits(c, cur) ? cur : chainFor(c.kind)));
+      }),
+    [order?.chainId],
+  );
   useEffect(() => {
     import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
   }, []);
