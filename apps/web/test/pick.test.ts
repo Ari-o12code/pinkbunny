@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { chosen, discoverEvm, pickedEvm, remember, remembered } from "../src/wallets/pick";
+import {
+  SOLANA_CHAIN,
+  chosen,
+  discoverEvm,
+  pickedEvm,
+  remember,
+  remembered,
+  solanaWallets,
+  type StandardWallet,
+} from "../src/wallets/pick";
 
 const provider = (name: string) => ({ name, request: async () => [] });
 
@@ -65,5 +74,44 @@ describe("finding EVM wallets", () => {
     remember("evm", "io.metamask");
     expect(await pickedEvm(t)).toBe(mm);
     vi.unstubAllGlobals();
+  });
+});
+
+const standard = (name: string, chains = [SOLANA_CHAIN]): StandardWallet => ({
+  name,
+  chains,
+  features: {
+    "standard:connect": { connect: async () => ({ accounts: [] }) },
+    "solana:signTransaction": { signTransaction: async () => [] },
+  },
+});
+
+describe("finding Solana wallets", () => {
+  it("lists each wallet once when it registers twice, so only the picked one can be highlighted", () => {
+    const t = new EventTarget();
+    const eclipseOnly = standard("Backpack", ["eclipse:devnet"]);
+    const backpack = standard("Backpack");
+    const backpackAgain = standard("Backpack");
+    const phantom = standard("Phantom");
+    const solflare = standard("Solflare");
+    t.addEventListener("wallet-standard:app-ready", (e) => {
+      const api = (e as CustomEvent<{ register(...w: StandardWallet[]): void }>).detail;
+      api.register(eclipseOnly, backpack, backpack);
+      api.register(backpackAgain, phantom, solflare);
+    });
+    const found = solanaWallets(t);
+    expect(found.map((w) => w.name)).toEqual(["Backpack", "Phantom", "Solflare"]);
+    expect(found[0]).toBe(backpack);
+  });
+});
+
+describe("EVM wallets that share a name", () => {
+  it("shows the name once", async () => {
+    const t = browser([
+      { rdns: "io.metamask", name: "MetaMask", provider: provider("a") },
+      { rdns: "io.metamask.flask", name: "MetaMask", provider: provider("b") },
+      { rdns: "io.rabby", name: "Rabby Wallet", provider: provider("c") },
+    ]);
+    expect((await discoverEvm(t, 0)).map((w) => w.name)).toEqual(["MetaMask", "Rabby Wallet"]);
   });
 });

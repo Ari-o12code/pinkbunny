@@ -21,19 +21,27 @@ export interface StandardWallet {
   };
 }
 
-/** Wallets that announce themselves through the Wallet Standard events. */
+/** Wallets that announce themselves through the Wallet Standard events, each object once. */
 export function standardWallets(target: EventTarget = window): StandardWallet[] {
-  const found: StandardWallet[] = [];
-  const api = { register: (...ws: StandardWallet[]) => (found.push(...ws), () => undefined) };
-  target.addEventListener("wallet-standard:register-wallet", (e) =>
-    (e as CustomEvent<(a: typeof api) => void>).detail(api),
-  );
+  const found = new Set<StandardWallet>();
+  const api = { register: (...ws: StandardWallet[]) => (ws.forEach((w) => found.add(w)), () => undefined) };
+  const onRegister = (e: Event) => (e as CustomEvent<(a: typeof api) => void>).detail(api);
+  target.addEventListener("wallet-standard:register-wallet", onRegister);
   target.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
-  return found;
+  target.removeEventListener("wallet-standard:register-wallet", onRegister);
+  return [...found];
 }
 
 export const solanaUsable = (w: StandardWallet) =>
   w.chains.includes(SOLANA_CHAIN) && !!w.features["standard:connect"] && !!w.features["solana:signTransaction"];
+
+/** The first of each name, since the picker shows and picks wallets by name. */
+export const uniqueNames = <T extends { name: string }>(list: T[]) =>
+  list.filter((w, i) => list.findIndex((x) => x.name === w.name) === i);
+
+/** Solana wallets that can sign a devnet burn, one per name. */
+export const solanaWallets = (target: EventTarget = window) =>
+  uniqueNames(standardWallets(target).filter(solanaUsable));
 
 export interface EvmFound {
   id: string;
@@ -59,7 +67,7 @@ export async function discoverEvm(target: EventTarget = window, waitMs = 200): P
   target.removeEventListener("eip6963:announceProvider", take);
   const injected = (target as { ethereum?: EIP1193Provider }).ethereum;
   if (!found.size && injected) found.set("injected", { id: "injected", name: "Browser wallet", provider: injected });
-  return [...found.values()];
+  return uniqueNames([...found.values()]);
 }
 
 type Kind = "evm" | "solana";

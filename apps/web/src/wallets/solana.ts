@@ -13,6 +13,7 @@ import {
   SOLANA_CHAIN as CHAIN,
   solanaUsable as usable,
   standardWallets,
+  uniqueNames,
   type StandardAccount,
   type StandardWallet,
 } from "./pick";
@@ -60,7 +61,7 @@ export async function connectSolana(
   conn = new Connection(SOLANA.rpc, "confirmed"),
   prefer?: string,
 ): Promise<SolanaWallet> {
-  const options = wallets.filter(usable);
+  const options = uniqueNames(wallets.filter(usable));
   const wallet = options.find((w) => w.name === prefer) ?? options.find((w) => w.name === "Phantom") ?? options[0];
   if (!wallet) throw new WalletError("No Solana wallet found. Install Phantom and turn on its testnet mode");
   const { accounts } = await connectOnce(wallet);

@@ -1,7 +1,7 @@
 // Shows which wallet a send will use before it starts, lets people pick when several are installed,
 // and says plainly when none is.
 import { useEffect, useState } from "react";
-import { chosen, discoverEvm, remember, remembered, solanaUsable, standardWallets } from "./wallets/pick";
+import { chosen, discoverEvm, remember, remembered, solanaWallets } from "./wallets/pick";
 
 type Found = { id: string; name: string };
 const MISSING: Record<string, string> = {
@@ -22,10 +22,7 @@ async function find(chainId: string): Promise<Found[]> {
     const { isConnected } = await import("@stellar/freighter-api");
     return (await isConnected()).isConnected ? [{ id: "freighter", name: "Freighter" }] : [];
   }
-  if (chainId === "solana")
-    return standardWallets()
-      .filter(solanaUsable)
-      .map((w) => ({ id: w.name, name: w.name }));
+  if (chainId === "solana") return solanaWallets().map((w) => ({ id: w.name, name: w.name }));
   return (await discoverEvm()).map(({ id, name }) => ({ id, name }));
 }
 
