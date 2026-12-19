@@ -134,8 +134,8 @@ Any site can offer PinkBunny cash-out with one script. The widget runs on the Pi
 
 ```html
 <script src="https://www.pinkbunny.app/embed.js"></script>
-<div data-pinkbunny data-amount="5" data-route="ngn-p2p" data-lock></div>
-<button data-pinkbunny-open data-amount="5" data-route="ngn-p2p" data-lock>Cash out</button>
+<div data-pinkbunny data-amount="0.1" data-route="ngn-p2p" data-lock></div>
+<button data-pinkbunny-open data-amount="0.1" data-route="ngn-p2p" data-lock>Cash out</button>
 ```
 
 `data-amount`, `data-route` and `data-chain` preset the form, and `data-lock` fixes the amount and route. Pages that need events call `PinkBunny.mount(element, options)` or `PinkBunny.open(options)` with an `onEvent` callback, which receives `ready`, `stage`, `done` and `error`. Events name the stage only and carry no amount, account or error text. `/widget-demo.html` shows both modes on a sample host page.

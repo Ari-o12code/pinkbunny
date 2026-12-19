@@ -607,6 +607,17 @@ button.pill {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+@media (max-width: 400px) {
+  .top {
+    gap: 6px;
+    font-size: 16px;
+  }
+  .tag,
+  button.pill {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+}
 button.pill:hover {
   background: var(--pink-100);
 }

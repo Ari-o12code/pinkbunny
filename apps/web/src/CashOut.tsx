@@ -390,7 +390,7 @@ export function CashOut({ preset = {}, onEvent }: { preset?: Preset; onEvent?: (
           )}
           <div className="headline">
             <span>You get about</span>
-            <strong>{money(q.receive, route.currency)}</strong>
+            <strong>{money(amountErr ? 0 : q.receive, route.currency)}</strong>
             <label className="send-line">
               You send
               <input

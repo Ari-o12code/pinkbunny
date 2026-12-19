@@ -70,8 +70,8 @@
         <h1>Example host app</h1>
         <div class="panel">
           <p>Your earnings</p>
-          <p class="balance">5.00 USDC</p>
-          <button data-pinkbunny-open data-amount="5" data-route="ngn-p2p" data-lock>Cash out in a popup</button>
+          <p class="balance">0.10 USDC</p>
+          <button data-pinkbunny-open data-amount="0.1" data-route="ngn-p2p" data-lock>Cash out in a popup</button>
         </div>
         <div class="panel">
           <p>Sticker pack, 2.00 USDC</p>
@@ -87,12 +87,12 @@
         </div>
         <p>This page stands in for any app that embeds PinkBunny. Cash-out needs two lines:</p>
         <pre><code>&lt;script src="https://www.pinkbunny.app/embed.js"&gt;&lt;/script&gt;
-&lt;div data-pinkbunny data-amount="5" data-route="ngn-p2p" data-lock&gt;&lt;/div&gt;</code></pre>
+&lt;div data-pinkbunny data-amount="0.1" data-route="ngn-p2p" data-lock&gt;&lt;/div&gt;</code></pre>
         <p>A checkout button needs the shop's Stellar account, the amount and an order reference:</p>
         <pre><code>&lt;button data-pinkbunny-checkout-open data-merchant="G..." data-amount="2"
   data-reference="order-42"&gt;Pay&lt;/button&gt;</code></pre>
       </section>
-      <section data-pinkbunny data-amount="5" data-route="ngn-p2p" data-lock></section>
+      <section data-pinkbunny data-amount="0.1" data-route="ngn-p2p" data-lock></section>
     </main>
     <script src="/embed.js"></script>
   </body>
