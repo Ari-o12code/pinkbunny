@@ -41,3 +41,13 @@ describe("step numbers", () => {
     expect(rule).not.toMatch(/background|border-radius/);
   });
 });
+
+describe("amount area", () => {
+  it("keeps the payout figure in proportion and puts each note under the amount on its own line", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const size = Number(css.match(/\.headline > strong \{[^}]*font-size: (\d+)px/)?.[1]);
+    expect(size).toBeLessThanOrEqual(24);
+    expect(css).toMatch(/label > small \+ small \{[^}]*display: block/);
+  });
+});

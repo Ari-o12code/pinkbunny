@@ -327,9 +327,13 @@ legend {
   color: var(--muted);
 }
 .headline > strong {
-  font-size: 32px;
-  line-height: 1.1;
-  font-weight: 800;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+label > small + small {
+  display: block;
+  margin-top: 4px;
 }
 .route small em {
   font-style: normal;
