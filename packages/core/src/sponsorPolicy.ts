@@ -19,23 +19,27 @@ export class SponsorPolicyError extends Error {}
 export interface SponsorLimits {
   maxFeeStroops: number; // per classic transaction
   maxInvokeFeeStroops: number; // per contract call, resource fee included
-  dailyBudgetStroops: number; // fees plus reserves, all users
-  perClientPerHour: number;
+  dailyBudgetStroops: number; // mints, escrow calls and payments, all users
+  perClientPerHour: number; // mints and escrow calls
   sweepPerHour: number; // retries of burns already on record, all users
+  accountsPerClientPerDay: number;
+  accountBudgetStroops: number; // new accounts, all users, kept apart so opens can't use up mints
 }
 
 export const DEFAULT_LIMITS: SponsorLimits = {
   maxFeeStroops: 200_000, // 0.02 XLM
   maxInvokeFeeStroops: 50_000_000, // 5 XLM
   dailyBudgetStroops: 2_000_000_000, // 200 XLM
-  perClientPerHour: 5,
+  perClientPerHour: 15,
   sweepPerHour: 60,
+  accountsPerClientPerDay: 3,
+  accountBudgetStroops: 1_500_000_000, // 150 XLM, about 150 accounts
 };
 
 const RESERVE_STROOPS = 10_000_000; // 0.5 XLM base reserve per sponsored entry
 export type SponsorKind = "account" | "invoke" | "payment";
-/** Payment fee bumps are small, so only the day's budget limits them, not the client's hour. */
-export const countsPerHour = (kind: SponsorKind) => kind !== "payment";
+/** Payment fee bumps are small, so only the day's budget limits them. Accounts have their own daily cap. */
+export const countsPerHour = (kind: SponsorKind) => kind === "invoke";
 
 /** Stroops a sponsored action costs: the fee, plus account and trustline reserves when opening. */
 export const sponsorCost = (kind: SponsorKind, feeStroops: number) =>
@@ -111,8 +115,10 @@ export function checkSponsoredPayment(tx: Transaction, payees: ReadonlySet<strin
 /** Per-client hourly limit and a shared daily budget. In memory, so one instance per relayer. */
 export class SponsorMeter implements Meter {
   private hits = new Map<string, number[]>();
+  private opens = new Map<string, number[]>();
   private day = "";
   private spent = 0;
+  private accountsSpent = 0;
   private readonly limits: SponsorLimits;
   private readonly now: () => number;
   constructor(limits = DEFAULT_LIMITS, now = () => Date.now()) {
@@ -127,11 +133,20 @@ export class SponsorMeter implements Meter {
     if (today !== this.day) {
       this.day = today;
       this.spent = 0;
+      this.accountsSpent = 0;
+    }
+    const cost = sponsorCost(kind, feeStroops);
+    if (kind === "account") {
+      const opened = (this.opens.get(clientId) ?? []).filter((h) => t - h < 86_400_000);
+      if (opened.length >= this.limits.accountsPerClientPerDay) fail("rate limited");
+      if (this.accountsSpent + cost > this.limits.accountBudgetStroops) fail("daily budget spent");
+      this.opens.set(clientId, [...opened, t]);
+      this.accountsSpent += cost;
+      return;
     }
     const recent = (this.hits.get(clientId) ?? []).filter((h) => t - h < 3_600_000);
     const counted = countsPerHour(kind);
     if (counted && recent.length >= perHour) fail("rate limited");
-    const cost = sponsorCost(kind, feeStroops);
     if (this.spent + cost > this.limits.dailyBudgetStroops) fail("daily budget spent");
     if (counted) recent.push(t);
     this.hits.set(clientId, recent);
@@ -140,5 +155,9 @@ export class SponsorMeter implements Meter {
 
   get spentToday() {
     return this.spent;
+  }
+
+  get accountsSpentToday() {
+    return this.accountsSpent;
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Sql } from "postgres";
-import { POOLER_OPTIONS, resettable } from "../src/db.js";
+import { POOLER_OPTIONS, pgLimiters, resettable } from "../src/db.js";
 
 function fakeClient(name: string) {
   const end = vi.fn(async () => undefined);
@@ -32,5 +32,24 @@ describe("pooler options", () => {
     expect(POOLER_OPTIONS).toMatchObject({ prepare: false, max: 1, max_pipeline: 1 });
     expect(POOLER_OPTIONS.query_timeout).toBeGreaterThan(0);
     expect(POOLER_OPTIONS.query_timeout * 1000).toBeLessThan(15_000);
+  });
+});
+
+describe("database limiter", () => {
+  const sqlReturning = (result: () => Promise<unknown>) => (() => result()) as unknown as Sql;
+
+  it("follows the database count", async () => {
+    expect(await pgLimiters(sqlReturning(async () => [{ ok: true }]))("b", 1, 60_000).allow("k")).toBe(true);
+    expect(await pgLimiters(sqlReturning(async () => [{ ok: false }]))("b", 1, 60_000).allow("k")).toBe(false);
+  });
+
+  it("lets the request through when the count fails or is slow", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const failing = sqlReturning(async () => {
+      throw new Error("down");
+    });
+    expect(await pgLimiters(failing)("b", 1, 60_000).allow("k")).toBe(true);
+    const slow = sqlReturning(() => new Promise(() => undefined));
+    expect(await pgLimiters(slow, 20)("b", 1, 60_000).allow("k")).toBe(true);
   });
 });

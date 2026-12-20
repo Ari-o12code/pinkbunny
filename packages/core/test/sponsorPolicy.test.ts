@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Account, Asset, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import {
+  DEFAULT_LIMITS,
   buildSponsoredAccountTx,
   checkSponsoredAccountTx,
   checkSponsoredInvoke,
@@ -59,18 +60,11 @@ describe("sponsor signing policy", () => {
 });
 
 describe("sponsor meter", () => {
+  const limits = (o: Partial<typeof DEFAULT_LIMITS>) => ({ ...DEFAULT_LIMITS, maxFeeStroops: 1000, ...o });
+
   it("limits each client per hour and resets after an hour", () => {
     let t = Date.parse("2026-12-16T10:00:00Z");
-    const m = new SponsorMeter(
-      {
-        maxFeeStroops: 1000,
-        maxInvokeFeeStroops: 1000,
-        dailyBudgetStroops: 1e12,
-        perClientPerHour: 2,
-        sweepPerHour: 0,
-      },
-      () => t,
-    );
+    const m = new SponsorMeter(limits({ dailyBudgetStroops: 1e12, perClientPerHour: 2 }), () => t);
     m.charge("a", "invoke", 100);
     m.charge("a", "invoke", 100);
     expect(() => m.charge("a", "invoke", 100)).toThrow("rate limited");
@@ -80,13 +74,7 @@ describe("sponsor meter", () => {
   });
 
   it("leaves payment fee bumps out of the hourly count but inside the budget", () => {
-    const m = new SponsorMeter({
-      maxFeeStroops: 1000,
-      maxInvokeFeeStroops: 1000,
-      dailyBudgetStroops: 1000,
-      perClientPerHour: 1,
-      sweepPerHour: 0,
-    });
+    const m = new SponsorMeter(limits({ dailyBudgetStroops: 1000, perClientPerHour: 1 }));
     m.charge("a", "payment", 100);
     m.charge("a", "payment", 100);
     m.charge("a", "invoke", 100);
@@ -96,21 +84,31 @@ describe("sponsor meter", () => {
     expect(() => m.charge("a", "payment", 700)).toThrow("daily budget spent");
   });
 
-  it("stops at the daily budget and resets the next day", () => {
-    let t = Date.parse("2026-12-16T23:00:00Z");
+  it("caps account opens per client per day, apart from the hour and the mint budget", () => {
+    let t = Date.parse("2026-12-16T10:00:00Z");
     const m = new SponsorMeter(
-      {
-        maxFeeStroops: 1000,
-        maxInvokeFeeStroops: 1000,
-        dailyBudgetStroops: 25_000_000,
-        perClientPerHour: 99,
-        sweepPerHour: 0,
-      },
+      limits({ dailyBudgetStroops: 1000, perClientPerHour: 1, accountsPerClientPerDay: 2, accountBudgetStroops: 1e12 }),
       () => t,
     );
+    m.charge("a", "account", 100);
+    m.charge("a", "account", 100);
+    expect(() => m.charge("a", "account", 100)).toThrow("rate limited");
+    expect(m.spentToday).toBe(0);
+    expect(m.accountsSpentToday).toBe(40_000_200);
+    m.charge("a", "invoke", 100);
+    t += 3_600_001;
+    expect(() => m.charge("a", "account", 100)).toThrow("rate limited");
+    t += 86_400_000;
+    expect(() => m.charge("a", "account", 100)).not.toThrow();
+  });
+
+  it("stops account opens at their own budget and leaves mints running", () => {
+    let t = Date.parse("2026-12-16T23:00:00Z");
+    const m = new SponsorMeter(limits({ dailyBudgetStroops: 1000, accountBudgetStroops: 25_000_000 }), () => t);
     m.charge("a", "account", 100); // two reserves
-    expect(m.spentToday).toBe(20_000_100);
+    expect(m.accountsSpentToday).toBe(20_000_100);
     expect(() => m.charge("b", "account", 100)).toThrow("daily budget spent");
+    expect(() => m.charge("b", "invoke", 100)).not.toThrow();
     t += 2 * 3_600_000;
     expect(() => m.charge("b", "account", 100)).not.toThrow();
   });

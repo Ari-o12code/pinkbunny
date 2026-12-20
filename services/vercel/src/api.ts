@@ -2,13 +2,14 @@
 import { getRequestListener } from "@hono/node-server";
 import { Keypair } from "@stellar/stellar-sdk";
 import postgres from "postgres";
+import { waitUntil } from "@vercel/functions";
 import { horizonServer } from "@cashout/anchor/src/horizon";
 import { deadline } from "@cashout/core/src/deadline";
 import { hostedAnchor } from "@cashout/anchor/src/hosted";
 import { hostedRelayer } from "@cashout/relayer/src/hosted";
 import { combine, once } from "./app.js";
 import { bootstrapTestnet } from "./bootstrap.js";
-import { POOLER_OPTIONS, resettable } from "./db.js";
+import { POOLER_OPTIONS, pgLimiters, resettable } from "./db.js";
 import { hostedEnv } from "./config.js";
 
 const env = hostedEnv(process.env);
@@ -28,9 +29,14 @@ const accounts = once(async () => {
   });
 });
 
-const app = combine(hostedAnchor(sql, env, reset), hostedRelayer(sql, env, reset), {
-  db: () => sql`select 1`,
-  accounts,
-});
+const limiters = pgLimiters(sql);
+const app = combine(
+  hostedAnchor(sql, env, reset, limiters),
+  hostedRelayer(sql, env, reset, { limiters, background: waitUntil }),
+  {
+    db: () => sql`select 1`,
+    accounts,
+  },
+);
 
 export default getRequestListener(app.fetch);

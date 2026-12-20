@@ -11,8 +11,8 @@ import {
 } from "@stellar/stellar-sdk";
 import {
   DOMAIN,
-  RateLimiter,
   clientReport,
+  memoryLimiters,
   ReplayGuard,
   SOURCES,
   STELLAR,
@@ -31,6 +31,7 @@ import {
   signedBy,
   type BridgeFees,
   type IrisMessage,
+  type LimiterFactory,
   type Meter,
   type Replay,
 } from "@cashout/core";
@@ -61,6 +62,10 @@ export interface RelayerDeps {
   loadAccount?(id: string): Promise<Account | null>;
   pending?: PendingMints;
   retryPauseMs?: number;
+  /** Per-minute request limits. Hosted runs keep them in the database. */
+  limiters?: LimiterFactory;
+  /** Keeps work running after the response is sent. */
+  background?: (work: Promise<unknown>) => void;
 }
 
 export interface PendingMint {
@@ -75,6 +80,8 @@ export interface PendingMints {
   due(limit: number): Promise<PendingMint[]>;
   tried(txHash: string): Promise<void>;
   done(txHash: string): Promise<void>;
+  /** True for one caller at a time, at most once per gap, and only when burns are waiting. */
+  claimSweep?(gapSecs: number): Promise<boolean>;
 }
 
 export function memoryPending(): PendingMints {
@@ -96,6 +103,8 @@ export function memoryPending(): PendingMints {
   };
 }
 
+const SWEEP_GAP_SECS = 60;
+
 const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const EVM_HASH = /^0x[0-9a-fA-F]{64}$/;
 const PAYMENT_BASE_FEE = "1000"; // stroops per operation, inner payment plus the bump
@@ -110,9 +119,10 @@ export function createApp(d: RelayerDeps) {
   const replay = d.replay ?? new ReplayGuard();
   const minAmount = d.minAmount ?? 40_000n;
   const maxAmount = d.maxAmount ?? 5_000_000_000n;
-  const builds = new RateLimiter(10, 60_000);
-  const lookups = new RateLimiter(60, 60_000);
-  const reports = new RateLimiter(10, 60_000);
+  const limit = d.limiters ?? memoryLimiters;
+  const builds = limit("relayer-builds", 10, 60_000);
+  const lookups = limit("relayer-lookups", 60, 60_000);
+  const reports = limit("relayer-reports", 10, 60_000);
 
   const logged = (what: string, e: unknown) => console.error(`${what}: ${e instanceof Error ? e.message : e}`);
   const bad = (c: Context, error: string, status: 400 | 404 | 409 | 422 | 429 | 502 = 400) => c.json({ error }, status);
@@ -148,13 +158,13 @@ export function createApp(d: RelayerDeps) {
 
   // Errors the page shows as one plain line, logged masked so a failure can be traced. Nothing is stored.
   app.post("/v1/client-errors", async (c) => {
-    if (reports.allow(d.clientId(c))) console.warn(`client error ${clientReport(await body(c))}`);
+    if (await reports.allow(d.clientId(c))) console.warn(`client error ${clientReport(await body(c))}`);
     return c.body(null, 204);
   });
 
   // Step 1: the relayer builds the opening transaction. The user signs it on their device.
   app.post("/v1/accounts", async (c) => {
-    if (!builds.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    if (!(await builds.allow(d.clientId(c)))) return bad(c, "too many requests", 429);
     const { account } = await body(c);
     if (typeof account !== "string" || !StrKey.isValidEd25519PublicKey(account)) return bad(c, "invalid account");
     if (await d.accountExists(account)) return bad(c, "account already exists", 409);
@@ -201,7 +211,7 @@ export function createApp(d: RelayerDeps) {
   // Payment to a payout partner. The user signs it, the sponsor wraps it in a fee bump.
   const payees = new Set(d.payees ?? []);
   app.post("/v1/payments", async (c) => {
-    if (!builds.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    if (!(await builds.allow(d.clientId(c)))) return bad(c, "too many requests", 429);
     const { transaction } = await body(c);
     if (typeof transaction !== "string") return bad(c, "transaction required");
     let tx: Transaction;
@@ -249,7 +259,7 @@ export function createApp(d: RelayerDeps) {
 
   app.post("/v1/escrow/build", async (c) => {
     if (!escrow || !d.loadAccount) return bad(c, "p2p is not open", 404);
-    if (!builds.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    if (!(await builds.allow(d.clientId(c)))) return bad(c, "too many requests", 429);
     const b = await body(c);
     const account = typeof b.account === "string" ? b.account : "";
     if (!StrKey.isValidEd25519PublicKey(account)) return bad(c, "invalid account");
@@ -309,7 +319,8 @@ export function createApp(d: RelayerDeps) {
   // Circle's fast-transfer fees, cached so quotes do not hit Circle on every keystroke.
   let fees: { at: number; value: Promise<BridgeFees> } | null = null;
   app.get("/v1/bridge-fees", async (c) => {
-    if (!lookups.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    if (!(await lookups.allow(d.clientId(c)))) return bad(c, "too many requests", 429);
+    kickSweep();
     if (!d.getBridgeFees) return c.json({ allowance: 0, fast: {} });
     if (!fees || Date.now() - fees.at > 60_000) fees = { at: Date.now(), value: d.getBridgeFees() };
     try {
@@ -381,7 +392,7 @@ export function createApp(d: RelayerDeps) {
 
   // Mint: the relayer reads the attested message from Circle itself and checks it before paying.
   app.post("/v1/mints", async (c) => {
-    if (!lookups.allow(d.clientId(c))) return bad(c, "too many requests", 429);
+    if (!(await lookups.allow(d.clientId(c)))) return bad(c, "too many requests", 429);
     const b = await body(c);
     const sourceDomain = Number(b.source_domain);
     const txHash = typeof b.tx_hash === "string" ? b.tx_hash : "";
@@ -398,20 +409,34 @@ export function createApp(d: RelayerDeps) {
     return c.json(r.body, r.status);
   });
 
-  // Retries burns whose mint never landed. Anyone may call it: it only finishes work already on record.
-  let swept = 0;
-  app.post("/v1/mints/sweep", async (c) => {
-    if (!d.pending) return c.json({ ok: true, tried: 0 });
-    if (Date.now() - swept < 60_000) return c.json({ ok: true, tried: 0 });
-    swept = Date.now();
+  // Retries burns whose mint never landed. A burn still waiting for Circle keeps its tries.
+  let lastSweep = 0;
+  const claimSweep = async () => {
+    if (!d.pending) return false;
+    if (d.pending.claimSweep) return d.pending.claimSweep(SWEEP_GAP_SECS);
+    if (Date.now() - lastSweep < SWEEP_GAP_SECS * 1000) return false;
+    lastSweep = Date.now();
+    return true;
+  };
+  const sweep = async () => {
+    if (!d.pending || !(await claimSweep())) return 0;
     const due = await d.pending.due(10);
     for (const m of due) {
       const r = await mint(m, "sweep", DEFAULT_LIMITS.sweepPerHour);
       if (r.status === 200 || r.status === 409 || r.status === 422) await d.pending.done(m.txHash);
-      else await d.pending.tried(m.txHash);
+      else if (r.status !== 202) await d.pending.tried(m.txHash);
     }
-    return c.json({ ok: true, tried: due.length });
-  });
+    return due.length;
+  };
+  // Any visit that reads the fees also finishes waiting burns, so they don't wait for the scheduled job.
+  function kickSweep() {
+    if (!d.pending) return;
+    const work = sweep().catch((e) => logged("sweep", e));
+    if (d.background) d.background(work);
+  }
+
+  // Anyone may call it: it only finishes work already on record.
+  app.post("/v1/mints/sweep", async (c) => c.json({ ok: true, tried: await sweep() }));
 
   return app;
 }

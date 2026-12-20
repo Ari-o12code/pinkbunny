@@ -17,12 +17,16 @@ export const pgReplay = (sql: Sql): Replay => ({
 export const pgMeter = (sql: Sql, limits = DEFAULT_LIMITS): Meter => ({
   async charge(clientId, kind, feeStroops, perHour = limits.perClientPerHour) {
     const cost = sponsorCost(kind, feeStroops);
-    const [r] = countsPerHour(kind)
-      ? await sql<{ result: string }[]>`
+    const [r] =
+      kind === "account"
+        ? await sql<{ result: string }[]>`
+          select pinkbunny.sponsor_open(${clientId}, ${cost}, ${limits.accountsPerClientPerDay}, ${limits.accountBudgetStroops}) as result`
+        : countsPerHour(kind)
+          ? await sql<{ result: string }[]>`
           select pinkbunny.sponsor_charge(${clientId}, ${cost}, ${perHour}, ${limits.dailyBudgetStroops}) as result`
-      : await sql<
-          { result: string }[]
-        >`select pinkbunny.sponsor_spend(${cost}, ${limits.dailyBudgetStroops}) as result`;
+          : await sql<
+              { result: string }[]
+            >`select pinkbunny.sponsor_spend(${cost}, ${limits.dailyBudgetStroops}) as result`;
     if (r?.result !== "ok") throw new SponsorPolicyError(r?.result ?? "meter unavailable");
   },
 });
@@ -44,5 +48,9 @@ export const pgPending = (sql: Sql): PendingMints => ({
   },
   async done(txHash) {
     await sql`delete from pinkbunny.pending_mints where tx_hash = ${txHash}`;
+  },
+  async claimSweep(gapSecs) {
+    const [r] = await sql<{ ok: boolean }[]>`select pinkbunny.claim_sweep(${gapSecs}) as ok`;
+    return r?.ok === true;
   },
 });

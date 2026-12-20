@@ -11,6 +11,7 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 import {
+  DEFAULT_LIMITS,
   DOMAIN,
   SOURCES,
   STELLAR,
@@ -159,14 +160,8 @@ describe("sponsored accounts", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("stops a client after the hourly limit", async () => {
-    const meter = new SponsorMeter({
-      maxFeeStroops: 200_000,
-      maxInvokeFeeStroops: 50_000_000,
-      dailyBudgetStroops: 1e12,
-      perClientPerHour: 1,
-      sweepPerHour: 0,
-    });
+  it("stops a client after its daily account opens", async () => {
+    const meter = new SponsorMeter({ ...DEFAULT_LIMITS, accountsPerClientPerDay: 1 });
     const { app } = setup({ meter });
     const statuses = [];
     for (let i = 0; i < 2; i++) {
@@ -282,8 +277,7 @@ describe("mints", () => {
   it("keeps a mint refused by the hourly limit for the sweep", async () => {
     const pending = memoryPending();
     const meter = new SponsorMeter({
-      maxFeeStroops: 200_000,
-      maxInvokeFeeStroops: 50_000_000,
+      ...DEFAULT_LIMITS,
       dailyBudgetStroops: 1e12,
       perClientPerHour: 0,
       sweepPerHour: 1,
@@ -298,8 +292,7 @@ describe("mints", () => {
   it("lets the sweep finish mints past a client's hourly limit", async () => {
     const pending = memoryPending();
     const meter = new SponsorMeter({
-      maxFeeStroops: 200_000,
-      maxInvokeFeeStroops: 50_000_000,
+      ...DEFAULT_LIMITS,
       dailyBudgetStroops: 1e12,
       perClientPerHour: 0,
       sweepPerHour: 1,
@@ -309,6 +302,43 @@ describe("mints", () => {
     expect(await (await post(app, "/v1/mints/sweep", {})).json()).toMatchObject({ tried: 1 });
     expect(sent).toHaveLength(1);
     expect(await pending.due(10)).toHaveLength(0);
+  });
+
+  it("finishes a waiting burn when someone reads the fees, without waiting for the scheduled job", async () => {
+    const pending = memoryPending();
+    await pending.add({ sourceDomain: DOMAIN.solana, txHash: SOL_SIG, recipient: user });
+    const jobs: Promise<unknown>[] = [];
+    const { app, sent } = setup({
+      pending,
+      getAttestation: async () => att(message(user)),
+      background: (w) => jobs.push(w),
+    });
+    expect((await app.request("/v1/bridge-fees")).status).toBe(200);
+    await Promise.all(jobs);
+    expect(sent).toHaveLength(1);
+    expect(await pending.due(10)).toHaveLength(0);
+  });
+
+  it("keeps a burn's tries while Circle has not attested it, and sweeps once per claim", async () => {
+    const pending = memoryPending();
+    await pending.add({ sourceDomain: DOMAIN.solana, txHash: SOL_SIG, recipient: user });
+    let claims = 0;
+    const tried = vi.fn(pending.tried);
+    const { app } = setup({ pending: { ...pending, tried, claimSweep: async () => claims++ === 0 } });
+    expect(await (await post(app, "/v1/mints/sweep", {})).json()).toMatchObject({ tried: 1 });
+    expect(await (await post(app, "/v1/mints/sweep", {})).json()).toMatchObject({ tried: 0 });
+    expect(tried).not.toHaveBeenCalled();
+    expect(await pending.due(10)).toHaveLength(1);
+  });
+
+  it("asks the shared limiter before each build", async () => {
+    const asked: string[] = [];
+    const { app } = setup({
+      limiters: (name) => ({ allow: async () => (asked.push(name), false) }),
+    });
+    const r = await post(app, "/v1/accounts", { account: Keypair.random().publicKey() });
+    expect(r.status).toBe(429);
+    expect(asked).toEqual(["relayer-builds"]);
   });
 
   it("refuses a prepared call whose fee is over the cap", async () => {

@@ -3,6 +3,7 @@ import { Keypair, rpc } from "@stellar/stellar-sdk";
 import type { Sql } from "postgres";
 import { STELLAR } from "@cashout/core/src/constants";
 import { deadline, withDeadlines } from "@cashout/core/src/deadline";
+import type { LimiterFactory } from "@cashout/core/src/rateLimit";
 import { horizonAccounts } from "./accounts.js";
 import { horizonServer } from "./horizon.js";
 import { createApp } from "./app.js";
@@ -20,7 +21,7 @@ const need = (env: Env, k: string) => {
 };
 
 /** onStall runs when a database call times out, so the caller can drop a stuck connection. */
-export function hostedAnchor(sql: Sql, env: Env = process.env, onStall?: () => void) {
+export function hostedAnchor(sql: Sql, env: Env = process.env, onStall?: () => void, limiters?: LimiterFactory) {
   const horizon = horizonServer();
   const store = withDeadlines(new PgStore(sql), 15_000, "db", {}, onStall);
   const accounts = horizonAccounts(horizon);
@@ -48,6 +49,6 @@ export function hostedAnchor(sql: Sql, env: Env = process.env, onStall?: () => v
       distributionAccount: distribution,
       escrowAdmin: env.ESCROW_ADMIN,
     },
-    { store, loadAccount, sync, recover: recovery, rail, p2p },
+    { store, loadAccount, sync, recover: recovery, rail, p2p, limiters },
   );
 }

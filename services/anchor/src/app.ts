@@ -5,7 +5,7 @@ import { Keypair, StrKey, WebAuth } from "@stellar/stellar-sdk";
 import { STELLAR } from "@cashout/core/src/constants";
 import { TEST_ACCOUNT, accountError, accountHint, normalizeAccount } from "@cashout/core/src/payoutAccount";
 import { signJwt, verifyJwt } from "./jwt.js";
-import { RateLimiter } from "@cashout/core/src/rateLimit";
+import { RateLimiter, type LimiterFactory } from "@cashout/core/src/rateLimit";
 import { DeadlineError } from "@cashout/core/src/deadline";
 import { LIMITS, NGN_LIMITS, SERVER_MIN, limitsFor } from "@cashout/core/src/limits";
 import { RATES_AS_OF, TEST_PAYOUT_CAP, TEST_RATES, amountOutMinor, feeString } from "@cashout/core/src/testRates";
@@ -49,6 +49,8 @@ export interface AnchorDeps {
   rail?: Rail;
   /** The P2P escrow and its LP, when the route is open. */
   p2p?: EscrowChain;
+  /** Per-minute request limits. Hosted runs keep them in the database. */
+  limiters?: LimiterFactory;
 }
 
 export { FEE_BPS };
@@ -115,8 +117,9 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
     await Promise.race([deps.sync().catch(() => undefined), wait]);
     clearTimeout(timer);
   };
-  const authLimit = new RateLimiter(20, 60_000, now);
-  const writeLimit = new RateLimiter(10, 60_000, now);
+  const limit: LimiterFactory = deps.limiters ?? ((_n, max, windowMs) => new RateLimiter(max, windowMs, now));
+  const authLimit = limit("anchor-auth", 20, 60_000);
+  const writeLimit = limit("anchor-writes", 10, 60_000);
   const rail = deps.rail ?? simulatedRail;
   const app = new Hono();
 
@@ -163,8 +166,8 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   });
 
   // SEP-10: challenge.
-  app.get("/auth", (c) => {
-    if (!authLimit.allow(ip(c))) return bad(c, "too many requests", 429);
+  app.get("/auth", async (c) => {
+    if (!(await authLimit.allow(ip(c)))) return bad(c, "too many requests", 429);
     const account = c.req.query("account") ?? "";
     const home = c.req.query("home_domain") ?? cfg.homeDomain;
     if (!StrKey.isValidEd25519PublicKey(account)) return bad(c, "account must be a G... address");
@@ -183,7 +186,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
 
   // SEP-10: signed challenge for a token.
   app.post("/auth", async (c) => {
-    if (!authLimit.allow(ip(c))) return bad(c, "too many requests", 429);
+    if (!(await authLimit.allow(ip(c)))) return bad(c, "too many requests", 429);
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const xdr = typeof body.transaction === "string" ? body.transaction : "";
     if (!xdr || xdr.length > 4096) return bad(c, "transaction is required");
@@ -242,7 +245,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   app.post("/sep24/transactions/withdraw/interactive", async (c) => {
     const s = session(c);
     if (!s) return bad(c, "authentication required", 403);
-    if (!writeLimit.allow(s.sub)) return bad(c, "too many requests", 429);
+    if (!(await writeLimit.allow(s.sub))) return bad(c, "too many requests", 429);
     const ct = c.req.header("content-type") ?? "";
     const body = (
       ct.includes("json") ? await c.req.json().catch(() => ({})) : await c.req.parseBody().catch(() => ({}))
@@ -542,7 +545,7 @@ ${bankField}<label>${label}<input name="payout_account" maxlength="40" autocompl
     if (!chain) return bad(c, "p2p is not open", 404);
     const s = session(c);
     if (!s) return bad(c, "authentication required", 403);
-    if (!writeLimit.allow(s.sub)) return bad(c, "too many requests", 429);
+    if (!(await writeLimit.allow(s.sub))) return bad(c, "too many requests", 429);
     const b = ((await c.req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
     const amount = String(b.amount ?? "");
     const a = usdc(amount);

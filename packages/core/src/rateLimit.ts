@@ -1,5 +1,11 @@
-// Fixed-window counter per key.
-export class RateLimiter {
+/** Counts requests per key in a fixed window. Hosted limiters keep the count in the database. */
+export interface Limiter {
+  allow(key: string): boolean | Promise<boolean>;
+}
+export type LimiterFactory = (name: string, max: number, windowMs: number) => Limiter;
+
+// Fixed-window counter per key, in this process only.
+export class RateLimiter implements Limiter {
   private hits = new Map<string, { start: number; n: number }>();
   constructor(
     private readonly max: number,
@@ -18,3 +24,5 @@ export class RateLimiter {
     return h.n <= this.max;
   }
 }
+
+export const memoryLimiters: LimiterFactory = (_name, max, windowMs) => new RateLimiter(max, windowMs);
