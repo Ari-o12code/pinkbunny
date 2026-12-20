@@ -368,6 +368,7 @@ export function CashOut({
     <>
       {step === "form" && (
         <form
+          className="cashout-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (valid && !needsWallet) setStep("review");

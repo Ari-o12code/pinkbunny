@@ -65,3 +65,15 @@ describe("connected wallet line", () => {
     expect(size).toBeLessThanOrEqual(12);
   });
 });
+
+describe("section spacing", () => {
+  it("leaves more room between the form's sections, with no lines or boxes added", async () => {
+    const html = renderToStaticMarkup(<CashOut />);
+    expect(html).toContain('<form class="cashout-form"');
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const gap = Number(css.match(/\.cashout-form > \.headline \{[^}]*margin-bottom: (\d+)px/)?.[1]);
+    expect(gap).toBeGreaterThanOrEqual(24);
+    expect(css).not.toMatch(/\.cashout-form[^{]*\{[^}]*border/);
+  });
+});
