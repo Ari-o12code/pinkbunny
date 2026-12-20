@@ -106,3 +106,17 @@ describe("trader payout bank heading", () => {
     expect(src).toContain('<span className="head">Bank</span>');
   });
 });
+
+describe("desktop layout", () => {
+  it("stretches the form card to the hero's height and keeps the fee box and button at the bottom", async () => {
+    const html = renderToStaticMarkup(<CashOut />);
+    expect(html).toContain('<form class="cashout-form"');
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const desk = css.slice(css.indexOf("@media (min-width: 821px)"));
+    expect(desk).toMatch(/\.grid > \.card:has\(> \.cashout-form\) \{[^}]*align-self: stretch/);
+    expect(desk).toMatch(/\.card > \.cashout-form \{[^}]*flex: 1/);
+    expect(desk).toMatch(/\.cashout-form > \.quote \{[^}]*margin-top: auto/);
+    expect(css).toMatch(/\.hero \{[^}]*align-self: stretch/);
+  });
+});
