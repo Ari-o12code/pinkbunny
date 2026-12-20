@@ -476,7 +476,7 @@ export function CashOut({
                 </span>
                 {!preset.lock && !changing && (
                   <button type="button" className="change" onClick={() => setChanging(true)}>
-                    Change
+                    Other options
                   </button>
                 )}
               </label>

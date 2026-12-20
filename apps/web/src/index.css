@@ -954,8 +954,10 @@ body.standalone .widget {
   font-weight: 700;
 }
 button.change {
+  flex: none;
   width: auto;
   margin-left: auto;
+  white-space: nowrap;
   padding: 6px 12px;
   font-size: 13px;
   background: var(--white);
