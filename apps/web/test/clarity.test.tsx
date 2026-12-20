@@ -13,14 +13,13 @@ describe("form clarity", () => {
     expect(html.match(/class="chain-logo"/g)).toHaveLength(CHAINS.length);
   });
 
-  it("numbers the three form sections in order", () => {
-    const nums = [...html.matchAll(/class="step-num"[^>]*>(\d)</g)].map((m) => m[1]);
-    expect(nums).toEqual(["1", "2", "3"]);
+  it("shows no step numbers", () => {
+    expect(html).not.toContain("step-num");
   });
 
   it("labels step 2 Amount and step 3 Select bank or payout method, shown as one card that opens the list", () => {
-    expect(html).toMatch(/class="step-num"[^>]*>2<\/span>Amount/);
-    expect(html).toMatch(/class="step-num"[^>]*>3<\/span>Select bank or payout method/);
+    expect(html).toMatch(/<label>Amount<div class="field">/);
+    expect(html).toMatch(/<legend>Select bank or payout method<\/legend>/);
     expect(html).toMatch(/<button type="button" class="route on picker" aria-expanded="false"/);
     expect(html).toContain('class="chevron"');
     expect(html.match(/class="route /g)).toHaveLength(1);
@@ -34,16 +33,6 @@ describe("form clarity", () => {
     const locked = renderToStaticMarkup(<CashOut preset={{ routeId: ROUTES[1].id, amount: "0.1", lock: true }} />);
     expect(locked.match(/class="route /g)).toHaveLength(1);
     expect(locked).not.toContain("picker");
-  });
-});
-
-describe("step numbers", () => {
-  it("sit in dark filled circles", async () => {
-    const { readFileSync } = await import("node:fs");
-    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
-    const rule = css.match(/\.step-num \{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toContain("background: var(--ink)");
-    expect(rule).toContain("border-radius: 50%");
   });
 });
 

@@ -399,10 +399,7 @@ export function CashOut({
             </div>
           )}
           <fieldset>
-            <legend>
-              <Step n={1} />
-              Send from
-            </legend>
+            <legend>Send from</legend>
             {fromHeld ? (
               <p className="held">
                 Your waiting USDC on your PinkBunny account.{" "}
@@ -429,7 +426,6 @@ export function CashOut({
             {!fromHeld && <WalletLine chainId={chainId} />}
           </fieldset>
           <label>
-            <Step n={2} />
             Amount
             <div className="field">
               <input
@@ -451,10 +447,7 @@ export function CashOut({
             <strong>{money(amountErr ? 0 : q.receive, route.currency)}</strong>
           </p>
           <fieldset>
-            <legend>
-              <Step n={3} />
-              Select bank or payout method
-            </legend>
+            <legend>Select bank or payout method</legend>
             {preset.lock ? (
               <div className="route on">
                 <RouteBody r={route} />
@@ -766,13 +759,6 @@ const RouteBody = ({ r }: { r: Route }) => (
       </small>
     </span>
   </>
-);
-
-/** The section number, so the form's order reads at a glance. */
-const Step = ({ n }: { n: number }) => (
-  <span className="step-num" aria-hidden="true">
-    {n}
-  </span>
 );
 
 /** A clear secondary button that turns into a saved mark once the account is stored. */
