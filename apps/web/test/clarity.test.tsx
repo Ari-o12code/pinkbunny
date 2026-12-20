@@ -56,3 +56,12 @@ describe("amount area", () => {
     expect(css).toMatch(/label > small \+ small \{[^}]*display: block/);
   });
 });
+
+describe("connected wallet line", () => {
+  it("is small, secondary text", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const size = Number(css.match(/\.wallet-note \{[^}]*font-size: (\d+)px/)?.[1]);
+    expect(size).toBeLessThanOrEqual(12);
+  });
+});

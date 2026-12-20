@@ -628,8 +628,9 @@ button:focus-visible {
   border: 2px solid var(--line);
 }
 .wallet-note {
-  margin: 10px 0 0;
-  font-size: 14px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 .wallet-note.missing {
   color: var(--pink-600);
