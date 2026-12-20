@@ -18,19 +18,22 @@ describe("form clarity", () => {
     expect(nums).toEqual(["1", "2", "3"]);
   });
 
-  it("labels step 2 Amount and step 3 Select bank, with every payout in one dropdown", () => {
+  it("labels step 2 Amount and step 3 Select bank or payout method, shown as one card that opens the list", () => {
     expect(html).toMatch(/class="step-num"[^>]*>2<\/span>Amount/);
-    expect(html).toMatch(/class="step-num"[^>]*>3<\/span>Select bank\/payout method/);
-    expect(html).toContain('aria-label="Select bank/payout method"');
-    expect(html.match(/<option /g)).toHaveLength(ROUTES.length);
-    for (const r of ROUTES) expect(html).toContain(`${r.label} (${r.currency})`);
+    expect(html).toMatch(/class="step-num"[^>]*>3<\/span>Select bank or payout method/);
+    expect(html).toMatch(/<button type="button" class="route on picker" aria-expanded="false"/);
+    expect(html).toContain('class="chevron"');
+    expect(html.match(/class="route /g)).toHaveLength(1);
+    expect(html).toContain(ROUTES[0].label);
+    expect(html).not.toContain(ROUTES[1].label);
+    expect(html).not.toContain("<select");
     expect(html).not.toContain("Other payout methods");
   });
 
-  it("keeps a locked widget to its one route, with no dropdown", () => {
+  it("keeps a locked widget to its one route, with nothing to open", () => {
     const locked = renderToStaticMarkup(<CashOut preset={{ routeId: ROUTES[1].id, amount: "0.1", lock: true }} />);
     expect(locked.match(/class="route /g)).toHaveLength(1);
-    expect(locked).not.toContain('aria-label="Select bank/payout method"');
+    expect(locked).not.toContain("picker");
   });
 });
 

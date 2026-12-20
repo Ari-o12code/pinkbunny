@@ -190,8 +190,10 @@ export function CashOut({
     };
   }, [amount, route, chain, fees]);
   const amountErr = amountError(amount, route.currency);
+  const [open, setOpen] = useState(false);
   const pickRoute = (r: Route) => {
     setRouteId(r.id);
+    setOpen(false);
     if (!preset.lock && !fromHeld && amountError(amount, r.currency)) setAmount(defaultAmount(r.currency));
   };
   const accountErr = accountError(route.currency, account);
@@ -451,41 +453,32 @@ export function CashOut({
           <fieldset>
             <legend>
               <Step n={3} />
-              Select bank/payout method
+              Select bank or payout method
             </legend>
             {preset.lock ? (
               <div className="route on">
-                <span className="badge" aria-hidden>
-                  {SYMBOL[route.currency] ?? route.currency.slice(0, 1)}
-                </span>
-                <span>
-                  <b>{route.label}</b>
-                  <small>
-                    {route.currency} · {route.via}
-                    {route.simulated && <em> Simulated on testnet.</em>}
-                  </small>
-                </span>
+                <RouteBody r={route} />
               </div>
+            ) : !open ? (
+              <button type="button" className="route on picker" aria-expanded="false" onClick={() => setOpen(true)}>
+                <RouteBody r={route} />
+                <svg className="chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                </svg>
+              </button>
             ) : (
-              <>
-                <div className="field">
-                  <select
-                    aria-label="Select bank/payout method"
-                    value={routeId}
-                    onChange={(e) => pickRoute(ROUTES.find((r) => r.id === e.target.value)!)}
-                  >
-                    {ROUTES.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label} ({r.currency})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <small className="route-note">
-                  {route.via}
-                  {route.simulated && <em> Simulated on testnet.</em>}
-                </small>
-              </>
+              ROUTES.map((r) => (
+                <label key={r.id} className={`route ${r.id === routeId ? "on" : ""}`}>
+                  <input
+                    type="radio"
+                    name="route"
+                    checked={r.id === routeId}
+                    onChange={() => pickRoute(r)}
+                    onClick={() => setOpen(false)}
+                  />
+                  <RouteBody r={r} />
+                </label>
+              ))
             )}
             <small className="how-paid">
               <FeeInfo amount="How payouts work" label="How payouts work" detail={PAYOUT_DETAIL} />
@@ -758,6 +751,22 @@ function Stages({ run, chain }: { run: Run; chain: Source }) {
     </ol>
   );
 }
+
+/** One payout option: its currency mark, name and how it pays. */
+const RouteBody = ({ r }: { r: Route }) => (
+  <>
+    <span className="badge" aria-hidden>
+      {SYMBOL[r.currency] ?? r.currency.slice(0, 1)}
+    </span>
+    <span>
+      <b>{r.label}</b>
+      <small>
+        {r.currency} · {r.via}
+        {r.simulated && <em> Simulated on testnet.</em>}
+      </small>
+    </span>
+  </>
+);
 
 /** The section number, so the form's order reads at a glance. */
 const Step = ({ n }: { n: number }) => (

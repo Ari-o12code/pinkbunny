@@ -957,12 +957,19 @@ body.standalone .widget {
   font-size: 12px;
   font-weight: 700;
 }
-.route-note {
-  display: block;
-  margin-top: 6px;
-  color: var(--muted);
+button.route.picker {
+  width: 100%;
+  font: inherit;
+  font-weight: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
 }
-.route-note em {
-  font-style: normal;
-  color: var(--pink-600);
+button.route.picker:hover {
+  background: var(--pink-100);
+}
+.picker .chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink);
 }
