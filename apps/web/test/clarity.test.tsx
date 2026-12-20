@@ -46,14 +46,35 @@ describe("form clarity", () => {
 });
 
 describe("amount area", () => {
-  it("keeps the payout figure in proportion and puts each note under the amount on its own line", async () => {
+  it("shows what you get at the top of the fee box, in proportion, and nowhere under the amount", async () => {
+    const html = renderToStaticMarkup(<CashOut />);
+    expect(html).not.toContain("headline");
+    expect(html).not.toContain("You get about");
+    const box = html.slice(html.indexOf('<div class="quote">'));
+    expect(box.indexOf("<span>You get</span>")).toBeGreaterThan(-1);
+    expect(box.indexOf("<span>You get</span>")).toBeLessThan(box.indexOf("<span>Fee</span>"));
+    expect(box).toMatch(/<strong class="get">[^<]+<\/strong>/);
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
-    const size = Number(css.match(/\.headline > strong \{[^}]*font-size: (\d+)px/)?.[1]);
+    const size = Number(css.match(/\.quote \.get \{[^}]*font-size: (\d+)px/)?.[1]);
+    expect(size).toBeGreaterThanOrEqual(18);
     expect(size).toBeLessThanOrEqual(24);
-    const weight = Number(css.match(/\.headline > strong \{[^}]*font-weight: (\d+)/)?.[1]);
+    const weight = Number(css.match(/\.quote \.get \{[^}]*font-weight: (\d+)/)?.[1]);
     expect(weight).toBeLessThan(700);
     expect(css).toMatch(/label > small \+ small \{[^}]*display: block/);
+  });
+});
+
+describe("section headings", () => {
+  it("are a little larger and bolder than the 14px labels, still dark pink", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    const rule = css.match(/\.head \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("var(--pink-600)");
+    const size = Number(rule.match(/font-size: (\d+)px/)?.[1]);
+    expect(size).toBeGreaterThan(14);
+    expect(size).toBeLessThanOrEqual(16);
+    expect(Number(rule.match(/font-weight: (\d+)/)?.[1])).toBe(700);
   });
 });
 
@@ -72,7 +93,7 @@ describe("section spacing", () => {
     expect(html).toContain('<form class="cashout-form"');
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
-    const gap = Number(css.match(/\.cashout-form > \.headline \{[^}]*margin-bottom: (\d+)px/)?.[1]);
+    const gap = Number(css.match(/\.cashout-form > label \{[^}]*margin-bottom: (\d+)px/)?.[1]);
     expect(gap).toBeGreaterThanOrEqual(24);
     expect(css).not.toMatch(/\.cashout-form[^{]*\{[^}]*border/);
   });

@@ -260,6 +260,8 @@ legend {
 }
 .head {
   color: var(--pink-600);
+  font-size: 15px;
+  font-weight: 700;
 }
 .route {
   position: relative;
@@ -317,22 +319,6 @@ legend {
 }
 .route small {
   color: var(--muted);
-}
-.headline {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin: 0 0 20px;
-}
-.headline > span {
-  font-size: 14px;
-  color: var(--muted);
-}
-.headline > strong {
-  font-size: 24px;
-  line-height: 1.2;
-  font-weight: 600;
 }
 label > small + small {
   display: block;
@@ -431,6 +417,15 @@ details.more summary {
 }
 .quote b {
   font-size: 18px;
+}
+.quote > span:first-child,
+.quote .get {
+  align-self: baseline;
+}
+.quote .get {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 600;
 }
 .quote small {
   grid-column: 1 / -1;
@@ -967,8 +962,7 @@ button.route.picker:hover {
 }
 /* Room between the form's sections, so it reads as separate steps without lines or boxes. */
 .cashout-form > fieldset,
-.cashout-form > label,
-.cashout-form > .headline {
+.cashout-form > label {
   margin-bottom: 28px;
 }
 .cashout-form > .quote {

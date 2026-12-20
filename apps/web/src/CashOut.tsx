@@ -443,10 +443,6 @@ export function CashOut({
             {route.currency === "NGN" && !amountErr && <small>{ngnLimitNote}</small>}
             {chain.kind === "native" && <small>Holding XLM? It's swapped to USDC in the same transaction.</small>}
           </label>
-          <p className="headline">
-            <span>You get about</span>
-            <strong>{money(amountErr ? 0 : q.receive, route.currency)}</strong>
-          </p>
           <fieldset>
             <legend className="head">Select bank or payout method</legend>
             {preset.lock ? (
@@ -529,7 +525,7 @@ export function CashOut({
               </div>
             </label>
           )}
-          <Quote q={q} route={route} />
+          <Quote q={q} route={route} receive={amountErr ? 0 : q.receive} />
           {needsWallet ? (
             <button type="button" onClick={() => openPicker()}>
               Connect wallet
@@ -689,7 +685,7 @@ const feeParts = (q: Q): { amount: string; detail?: string } => {
 };
 const Fee = ({ q }: { q: Q }) => <FeeInfo {...feeParts(q)} />;
 
-function Quote({ q, route }: { q: Q; route: Route }) {
+function Quote({ q, route, receive }: { q: Q; route: Route; receive: number }) {
   const cur = route.currency;
   const arrives =
     !q.chain || q.loading
@@ -702,6 +698,8 @@ function Quote({ q, route }: { q: Q; route: Route }) {
     : `Reference rate 1 USDC = ${fmt(route.testRate)} ${cur} (${RATES_AS_OF}), fixed for testnet.`;
   return (
     <div className="quote">
+      <span>You get</span>
+      <strong className="get">{money(receive, cur)}</strong>
       <span>Fee</span>
       <Fee q={q} />
       <small>
