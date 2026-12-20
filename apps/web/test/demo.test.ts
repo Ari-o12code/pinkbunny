@@ -14,4 +14,11 @@ describe("widget demo page", () => {
       expect(amountError(amount, route!.currency), `${amount} on ${routeId}`).toBeNull();
     }
   });
+
+  it("shows only public values: no Stellar secret seeds or API keys", () => {
+    const html = readFileSync(new URL("../public/widget-demo.html", import.meta.url), "utf8");
+    expect(html).not.toMatch(/\bS[A-Z2-7]{55}\b/);
+    expect(html).not.toMatch(/sk_(test|live)_|pk_(test|live)_|-----BEGIN/);
+    expect(html).toContain("Example freelancer app");
+  });
 });
