@@ -120,15 +120,16 @@ The hosted build on Vercel derives every key from one `PINKBUNNY_SECRET` (see `s
 
 The GitHub Actions workflows run each flow against testnet with throwaway keys, so they need no secrets.
 
-| Workflow                    | What it proves                                                                                                                           |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `live-bridge`               | Burns devnet USDC on Solana and mints it to a hidden Stellar account through CCTP                                                        |
-| `live-bridge-evm`           | The same bridge from Base Sepolia and Ethereum Sepolia                                                                                   |
-| `e2e` with `route=sep24`    | Cash-out through the hosted anchor. `currency=NGN` pays a Paystack test bank account, and `GHS` and `TRY` complete on the simulated rail |
-| `e2e` with `route=p2p`      | Cash-out through the Soroban escrow and an LP                                                                                            |
-| `e2e` with `route=checkout` | Shop payment from a Stellar wallet, and the shop's check of the bridged payment above                                                    |
-| `anchor-check`              | Our anchor and the public test anchors pass SEP-10 and start a withdrawal                                                                |
-| `usd-anchor`                | Probes a US dollar withdrawal on testanchor.stellar.org through SEP-12 and SEP-6                                                         |
+| Workflow                    | What it proves                                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `live-bridge`               | Burns devnet USDC on Solana and mints it to a hidden Stellar account through CCTP                                                               |
+| `live-bridge-evm`           | The same bridge from Base Sepolia and Ethereum Sepolia                                                                                          |
+| `e2e` with `route=sep24`    | Cash-out through the hosted anchor. `currency=NGN` pays a Paystack test bank account, and `GHS`, `TRY` and `USD` complete on the simulated rail |
+| `e2e` with `route=stellar`  | Cash-out paid straight from the user's own funded Stellar wallet, signed the way Varial signs, with no sponsored account                        |
+| `e2e` with `route=p2p`      | Cash-out through the Soroban escrow and an LP                                                                                                   |
+| `e2e` with `route=checkout` | Shop payment from a Stellar wallet, and the shop's check of the bridged payment above                                                           |
+| `anchor-check`              | Our anchor and the public test anchors pass SEP-10 and start a withdrawal                                                                       |
+| `usd-anchor`                | Probes a US dollar withdrawal on testanchor.stellar.org through SEP-12 and SEP-6                                                                |
 
 To run the bridge from your own machine:
 
