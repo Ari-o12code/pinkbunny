@@ -17,8 +17,9 @@ describe("form clarity", () => {
     expect(html).not.toContain("step-num");
   });
 
-  it("colours the three section headings dark pink", async () => {
-    expect(html.match(/class="head"/g)).toHaveLength(3);
+  it("colours the section headings and the account field heading dark pink", async () => {
+    expect(html.match(/class="head"/g)).toHaveLength(4);
+    expect(html).toContain('<span class="head">Account number</span>');
     expect(html).toContain('<legend class="head">Send from</legend>');
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");

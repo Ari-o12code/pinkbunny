@@ -478,7 +478,7 @@ export function CashOut({
             </small>
           </fieldset>
           <label>
-            {route.rail === "Mobile money" ? "Mobile money number" : "Account number"}
+            <span className="head">{route.rail === "Mobile money" ? "Mobile money number" : "Account number"}</span>
             <div className="field">
               <input
                 value={account}
