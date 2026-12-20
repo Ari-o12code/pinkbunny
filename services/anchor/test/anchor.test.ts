@@ -434,6 +434,25 @@ describe("bank payout rail", () => {
   });
 });
 
+describe("server errors", () => {
+  it("show the branded page on the payout form and a plain error on the API, with no internals", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { app, store } = setup();
+    store.get = async () => {
+      throw new Error("db.get timed out at pooler.internal:6543");
+    };
+    const pageRes = await app.request("/sep24/webapp/9b1e2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d?token=x");
+    expect(pageRes.status).toBe(500);
+    const body = await pageRes.text();
+    expect(body).toContain("Something went wrong");
+    expect(body).toContain("PinkBunny");
+    expect(body).not.toContain("pooler");
+    const statusRes = await app.request("/sep24/status/9b1e2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d");
+    expect(await statusRes.text()).toContain("Something went wrong");
+    vi.restoreAllMocks();
+  });
+});
+
 describe("payment watcher", () => {
   const base = {
     type: "payment",

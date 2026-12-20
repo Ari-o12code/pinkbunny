@@ -341,7 +341,7 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
   });
 
   // Interactive flow. The one-time token in the URL is the only credential.
-  const page = (c: Context, title: string, inner: string, status: 200 | 400 | 403 | 404 = 200) =>
+  const page = (c: Context, title: string, inner: string, status: 200 | 400 | 403 | 404 | 500 = 200) =>
     c.html(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body><main><p class="brand"><img src="/favicon.svg" alt="" width="28" height="28">PinkBunny</p><h1>${esc(title)}</h1>${inner}<p class="foot">Testnet. No real money moves.</p></main></body></html>`,
       status,
@@ -350,6 +350,14 @@ export function createApp(cfg: AnchorConfig, deps: AnchorDeps) {
           "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'",
       },
     );
+
+  // A failed page shows the branded screen and a failed API call a plain error; details stay in the logs.
+  app.onError((e, c) => {
+    console.error(`${c.req.method} ${c.req.path} failed: ${e.message}`);
+    const html = /\/(webapp|status)\//.test(c.req.path) || (c.req.header("accept") ?? "").includes("text/html");
+    if (html) return page(c, "Something went wrong", '<p role="alert">Please try again in a moment.</p>', 500);
+    return c.json({ error: "server error" }, 500);
+  });
 
   const interactive = async (c: Context) => {
     const w = await deps.store.get(c.req.param("id") ?? "");
