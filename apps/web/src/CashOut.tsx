@@ -399,7 +399,7 @@ export function CashOut({
             </div>
           )}
           <fieldset>
-            <legend>Send from</legend>
+            <legend className="head">Send from</legend>
             {fromHeld ? (
               <p className="held">
                 Your waiting USDC on your PinkBunny account.{" "}
@@ -426,7 +426,7 @@ export function CashOut({
             {!fromHeld && <WalletLine chainId={chainId} />}
           </fieldset>
           <label>
-            Amount
+            <span className="head">Amount</span>
             <div className="field">
               <input
                 inputMode="decimal"
@@ -447,7 +447,7 @@ export function CashOut({
             <strong>{money(amountErr ? 0 : q.receive, route.currency)}</strong>
           </p>
           <fieldset>
-            <legend>Select bank or payout method</legend>
+            <legend className="head">Select bank or payout method</legend>
             {preset.lock ? (
               <div className="route on">
                 <RouteBody r={route} />

@@ -258,6 +258,9 @@ legend {
   font-size: 14px;
   margin-bottom: 8px;
 }
+.head {
+  color: var(--pink-600);
+}
 .route {
   position: relative;
   display: flex;

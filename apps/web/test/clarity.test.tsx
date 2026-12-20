@@ -17,9 +17,17 @@ describe("form clarity", () => {
     expect(html).not.toContain("step-num");
   });
 
+  it("colours the three section headings dark pink", async () => {
+    expect(html.match(/class="head"/g)).toHaveLength(3);
+    expect(html).toContain('<legend class="head">Send from</legend>');
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.head \{\s*color: var\(--pink-600\);/);
+  });
+
   it("labels step 2 Amount and step 3 Select bank or payout method, shown as one card that opens the list", () => {
-    expect(html).toMatch(/<label>Amount<div class="field">/);
-    expect(html).toMatch(/<legend>Select bank or payout method<\/legend>/);
+    expect(html).toMatch(/<label><span class="head">Amount<\/span><div class="field">/);
+    expect(html).toMatch(/<legend class="head">Select bank or payout method<\/legend>/);
     expect(html).toMatch(/<button type="button" class="route on picker" aria-expanded="false"/);
     expect(html).toContain('class="chevron"');
     expect(html.match(/class="route /g)).toHaveLength(1);
