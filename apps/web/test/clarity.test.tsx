@@ -50,6 +50,8 @@ describe("amount area", () => {
     const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
     const size = Number(css.match(/\.headline > strong \{[^}]*font-size: (\d+)px/)?.[1]);
     expect(size).toBeLessThanOrEqual(24);
+    const weight = Number(css.match(/\.headline > strong \{[^}]*font-weight: (\d+)/)?.[1]);
+    expect(weight).toBeLessThan(700);
     expect(css).toMatch(/label > small \+ small \{[^}]*display: block/);
   });
 });
