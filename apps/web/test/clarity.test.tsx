@@ -18,27 +18,29 @@ describe("form clarity", () => {
     expect(nums).toEqual(["1", "2", "3"]);
   });
 
-  it("shows only the chosen payout option with an Other payout methods button", () => {
-    expect(html.match(/class="route /g)).toHaveLength(1);
-    expect(html).toContain(ROUTES[0].label);
-    expect(html).not.toContain(ROUTES[1].label);
-    expect(html).toContain(">Other payout methods</button>");
+  it("labels step 2 Amount and step 3 Select bank, with every payout in one dropdown", () => {
+    expect(html).toMatch(/class="step-num"[^>]*>2<\/span>Amount/);
+    expect(html).toMatch(/class="step-num"[^>]*>3<\/span>Select bank\/payout method/);
+    expect(html).toContain('aria-label="Select bank/payout method"');
+    expect(html.match(/<option /g)).toHaveLength(ROUTES.length);
+    for (const r of ROUTES) expect(html).toContain(`${r.label} (${r.currency})`);
+    expect(html).not.toContain("Other payout methods");
   });
 
-  it("keeps a locked widget to its one route with no Other payout methods button", () => {
+  it("keeps a locked widget to its one route, with no dropdown", () => {
     const locked = renderToStaticMarkup(<CashOut preset={{ routeId: ROUTES[1].id, amount: "0.1", lock: true }} />);
     expect(locked.match(/class="route /g)).toHaveLength(1);
-    expect(locked).not.toContain(">Other payout methods</button>");
+    expect(locked).not.toContain('aria-label="Select bank/payout method"');
   });
 });
 
 describe("step numbers", () => {
-  it("are plain pink digits, with no filled circle", async () => {
+  it("sit in dark filled circles", async () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
     const rule = css.match(/\.step-num \{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toContain("color: var(--pink-600)");
-    expect(rule).not.toMatch(/background|border-radius/);
+    expect(rule).toContain("background: var(--ink)");
+    expect(rule).toContain("border-radius: 50%");
   });
 });
 

@@ -190,10 +190,8 @@ export function CashOut({
     };
   }, [amount, route, chain, fees]);
   const amountErr = amountError(amount, route.currency);
-  const [changing, setChanging] = useState(false);
   const pickRoute = (r: Route) => {
     setRouteId(r.id);
-    setChanging(false);
     if (!preset.lock && !fromHeld && amountError(amount, r.currency)) setAmount(defaultAmount(r.currency));
   };
   const accountErr = accountError(route.currency, account);
@@ -430,7 +428,7 @@ export function CashOut({
           </fieldset>
           <label>
             <Step n={2} />
-            You send
+            Amount
             <div className="field">
               <input
                 inputMode="decimal"
@@ -453,34 +451,42 @@ export function CashOut({
           <fieldset>
             <legend>
               <Step n={3} />
-              Where should it land?
+              Select bank/payout method
             </legend>
-            {(preset.lock || !changing ? [route] : ROUTES).map((r) => (
-              <label key={r.id} className={`route ${r.id === routeId ? "on" : ""}`}>
-                <input
-                  type="radio"
-                  name="route"
-                  checked={r.id === routeId}
-                  onChange={() => pickRoute(r)}
-                  onClick={() => setChanging(false)}
-                />
+            {preset.lock ? (
+              <div className="route on">
                 <span className="badge" aria-hidden>
-                  {SYMBOL[r.currency] ?? r.currency.slice(0, 1)}
+                  {SYMBOL[route.currency] ?? route.currency.slice(0, 1)}
                 </span>
                 <span>
-                  <b>{r.label}</b>
+                  <b>{route.label}</b>
                   <small>
-                    {r.currency} · {r.via}
-                    {r.simulated && <em> Simulated on testnet.</em>}
+                    {route.currency} · {route.via}
+                    {route.simulated && <em> Simulated on testnet.</em>}
                   </small>
                 </span>
-                {!preset.lock && !changing && (
-                  <button type="button" className="change" onClick={() => setChanging(true)}>
-                    Other payout methods
-                  </button>
-                )}
-              </label>
-            ))}
+              </div>
+            ) : (
+              <>
+                <div className="field">
+                  <select
+                    aria-label="Select bank/payout method"
+                    value={routeId}
+                    onChange={(e) => pickRoute(ROUTES.find((r) => r.id === e.target.value)!)}
+                  >
+                    {ROUTES.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label} ({r.currency})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <small className="route-note">
+                  {route.via}
+                  {route.simulated && <em> Simulated on testnet.</em>}
+                </small>
+              </>
+            )}
             <small className="how-paid">
               <FeeInfo amount="How payouts work" label="How payouts work" detail={PAYOUT_DETAIL} />
             </small>

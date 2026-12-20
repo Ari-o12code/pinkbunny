@@ -946,21 +946,23 @@ body.standalone .widget {
   vertical-align: -3px;
 }
 .step-num {
-  margin-right: 6px;
-  color: var(--pink-600);
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 12px;
   font-weight: 700;
 }
-button.change {
-  flex: none;
-  width: auto;
-  margin-left: auto;
-  white-space: nowrap;
-  padding: 6px 12px;
-  font-size: 13px;
-  background: var(--white);
-  color: var(--ink);
-  border: 2px solid var(--ink);
+.route-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
 }
-button.change:hover {
-  background: var(--pink-100);
+.route-note em {
+  font-style: normal;
+  color: var(--pink-600);
 }
