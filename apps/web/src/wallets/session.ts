@@ -49,7 +49,7 @@ const set = (next: Partial<State>) => {
 };
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 export const walletState = () => state;
-export const useWallet = () => useSyncExternalStore(subscribe, walletState);
+export const useWallet = () => useSyncExternalStore(subscribe, walletState, walletState);
 /** True when the chain chosen to send from still needs a wallet connected. */
 export const useNeedsWallet = (chainId: string) => !fits(useWallet().connected, chainId);
 /** Switches chain and shows that chain's wallet, bringing back one approved on an earlier visit. */

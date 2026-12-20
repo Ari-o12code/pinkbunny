@@ -10,6 +10,7 @@ import { userMessage } from "./errors";
 import { reportError } from "./services/report";
 import { WalletLine } from "./ConnectWallet";
 import { chainFor, fits, onConnect, openPicker, setSource, useNeedsWallet, useWallet } from "./wallets/session";
+import { ChainLogo } from "./ChainLogo";
 import { SpeedResult } from "./SpeedBunny";
 import { ranFast, transferTiming, type StageTimes } from "./services/timing";
 import { formatFee, parseUsdc } from "./validate";
@@ -113,6 +114,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
                 aria-pressed={c.id === chainId}
                 onClick={() => setChainId(c.id)}
               >
+                <ChainLogo id={c.id} />
                 {c.label}
               </button>
             ))}

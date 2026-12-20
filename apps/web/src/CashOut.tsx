@@ -27,6 +27,7 @@ import {
   onConnect,
 } from "./wallets/session";
 import { last4, liveVault, type Recipient } from "./services/recipients";
+import { ChainLogo } from "./ChainLogo";
 import { SpeedResult } from "./SpeedBunny";
 import { ranFast, transferTiming, type StageTimes } from "./services/timing";
 import { FEE_BPS, PAYOUT_DETAIL, ROUTES, type Route } from "./routes";
@@ -189,8 +190,10 @@ export function CashOut({
     };
   }, [amount, route, chain, fees]);
   const amountErr = amountError(amount, route.currency);
+  const [changing, setChanging] = useState(false);
   const pickRoute = (r: Route) => {
     setRouteId(r.id);
+    setChanging(false);
     if (!preset.lock && !fromHeld && amountError(amount, r.currency)) setAmount(defaultAmount(r.currency));
   };
   const accountErr = accountError(route.currency, account);
@@ -396,7 +399,10 @@ export function CashOut({
             </div>
           )}
           <fieldset>
-            <legend>Send from</legend>
+            <legend>
+              <Step n={1} />
+              Send from
+            </legend>
             {fromHeld ? (
               <p className="held">
                 Your waiting USDC on your PinkBunny account.{" "}
@@ -414,6 +420,7 @@ export function CashOut({
                     aria-pressed={c.id === chainId}
                     onClick={() => setChainId(c.id)}
                   >
+                    <ChainLogo id={c.id} />
                     {c.label}
                   </button>
                 ))}
@@ -422,6 +429,7 @@ export function CashOut({
             {!fromHeld && <WalletLine chainId={chainId} />}
           </fieldset>
           <label>
+            <Step n={2} />
             You send
             <div className="field">
               <input
@@ -443,10 +451,19 @@ export function CashOut({
             <strong>{money(amountErr ? 0 : q.receive, route.currency)}</strong>
           </p>
           <fieldset>
-            <legend>Where should it land?</legend>
-            {(preset.lock ? [route] : ROUTES).map((r) => (
+            <legend>
+              <Step n={3} />
+              Where should it land?
+            </legend>
+            {(preset.lock || !changing ? [route] : ROUTES).map((r) => (
               <label key={r.id} className={`route ${r.id === routeId ? "on" : ""}`}>
-                <input type="radio" name="route" checked={r.id === routeId} onChange={() => pickRoute(r)} />
+                <input
+                  type="radio"
+                  name="route"
+                  checked={r.id === routeId}
+                  onChange={() => pickRoute(r)}
+                  onClick={() => setChanging(false)}
+                />
                 <span className="badge" aria-hidden>
                   {SYMBOL[r.currency] ?? r.currency.slice(0, 1)}
                 </span>
@@ -457,6 +474,11 @@ export function CashOut({
                     {r.simulated && <em> Simulated on testnet.</em>}
                   </small>
                 </span>
+                {!preset.lock && !changing && (
+                  <button type="button" className="change" onClick={() => setChanging(true)}>
+                    Change
+                  </button>
+                )}
               </label>
             ))}
             <small className="how-paid">
@@ -730,6 +752,13 @@ function Stages({ run, chain }: { run: Run; chain: Source }) {
     </ol>
   );
 }
+
+/** The section number, so the form's order reads at a glance. */
+const Step = ({ n }: { n: number }) => (
+  <span className="step-num" aria-hidden="true">
+    {n}
+  </span>
+);
 
 /** A clear secondary button that turns into a saved mark once the account is stored. */
 export function SaveAccount({ saved, onSave }: { saved: boolean; onSave: () => void }) {
