@@ -77,3 +77,11 @@ describe("section spacing", () => {
     expect(css).not.toMatch(/\.cashout-form[^{]*\{[^}]*border/);
   });
 });
+
+describe("trader payout bank heading", () => {
+  it("is dark pink like the other headings", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/CashOut.tsx", import.meta.url), "utf8");
+    expect(src).toContain('<span className="head">Bank</span>');
+  });
+});

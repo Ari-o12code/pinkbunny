@@ -516,7 +516,7 @@ export function CashOut({
           </label>
           {route.p2p && banks.length > 0 && (
             <label>
-              Bank
+              <span className="head">Bank</span>
               <div className="field">
                 <select required value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
                   <option value="">Choose your bank</option>
