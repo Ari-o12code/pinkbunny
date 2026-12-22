@@ -132,3 +132,14 @@ describe("fee wording", () => {
     expect(files[2]).toContain("We cover Stellar fees on payments from Solana, Base and Ethereum.");
   });
 });
+
+describe("fee box labels", () => {
+  it("keep You get and Fee on one line when the fee note opens", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.quote > span:nth-child\(odd\) \{[^}]*white-space: nowrap/);
+    const html = renderToStaticMarkup(<CashOut />);
+    const box = html.slice(html.indexOf('<div class="quote">'));
+    expect(box).toMatch(/^<div class="quote"><span>You get<\/span><strong[^>]*>[^<]*<\/strong><span>Fee<\/span>/);
+  });
+});

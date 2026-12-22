@@ -415,6 +415,9 @@ details.more summary {
 .quote > :nth-child(even) {
   text-align: right;
 }
+.quote > span:nth-child(odd) {
+  white-space: nowrap;
+}
 .quote b {
   font-size: 18px;
 }
