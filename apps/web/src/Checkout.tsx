@@ -128,7 +128,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
               <dd>
                 <FeeInfo
                   amount={formatFee(transferFee)}
-                  detail="Circle's fee for a fast transfer. We cover network fees."
+                  detail="Circle's fee for a fast transfer. We cover the Stellar fee."
                 />
               </dd>
             </>

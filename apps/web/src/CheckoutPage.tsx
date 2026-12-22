@@ -34,7 +34,9 @@ export default function CheckoutPage() {
       <section className="card" aria-live="polite">
         <Checkout order={order} onEvent={post} />
       </section>
-      <p className="fine">Network fees are covered. You approve the payment in your wallet.</p>
+      <p className="fine">
+        We cover Stellar fees on payments from Solana, Base and Ethereum. You approve the payment in your wallet.
+      </p>
     </div>
   );
 }

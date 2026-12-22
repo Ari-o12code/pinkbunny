@@ -120,3 +120,15 @@ describe("desktop layout", () => {
     expect(css).toMatch(/\.hero \{[^}]*align-self: stretch/);
   });
 });
+
+describe("fee wording", () => {
+  it("claims only the Stellar fees we pay, never all network fees", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replace(/\s+/g, " ");
+    const files = ["CashOut.tsx", "Checkout.tsx", "CheckoutPage.tsx"].map(src);
+    for (const f of files) expect(f).not.toMatch(/We cover network fees|Network fees are covered/);
+    expect(files[0]).toContain("We cover Stellar fees on sends from Solana, Base and Ethereum.");
+    expect(files[1]).toContain("Circle's fee for a fast transfer. We cover the Stellar fee.");
+    expect(files[2]).toContain("We cover Stellar fees on payments from Solana, Base and Ethereum.");
+  });
+});

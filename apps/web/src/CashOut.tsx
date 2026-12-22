@@ -680,7 +680,7 @@ const feeParts = (q: Q): { amount: string; detail?: string } => {
   const circle = q.plan.fast ? `Circle's ${q.fastPct}% fast-transfer fee` : "";
   return {
     amount: formatFee(q.fee),
-    detail: `PinkBunny's 0.5%${circle ? ` plus ${circle}` : ""}. We cover network fees.`,
+    detail: `PinkBunny's 0.5%${circle ? ` plus ${circle}` : ""}. We cover Stellar fees on sends from Solana, Base and Ethereum.`,
   };
 };
 const Fee = ({ q }: { q: Q }) => <FeeInfo {...feeParts(q)} />;
