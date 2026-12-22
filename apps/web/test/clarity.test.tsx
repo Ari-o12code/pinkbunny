@@ -130,6 +130,9 @@ describe("fee wording", () => {
     expect(files[0]).toContain("We cover Stellar fees on sends from Solana, Base and Ethereum.");
     expect(files[1]).toContain("Circle's fee for a fast transfer. We cover the Stellar fee.");
     expect(files[2]).toContain("We cover Stellar fees on payments from Solana, Base and Ethereum.");
+    const app = src("App.tsx");
+    expect(app).toContain("We cover the Stellar fees when you send from another chain.");
+    expect(app).not.toContain("We cover the fees on Stellar.");
   });
 });
 
