@@ -1,0 +1,42 @@
+name: escrow-extend
+# Restores the escrow if it expired, then extends its instance and code with a throwaway testnet account.
+on:
+  workflow_dispatch:
+    inputs:
+      contract:
+        description: Escrow contract ID
+        default: CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4
+      wasm:
+        description: Escrow WASM hash
+        default: 202a7fd1a0e647dd6294d31810b70e404521a4544241cc38e8db962108cfda49
+      days:
+        description: Days to extend
+        default: "30"
+permissions:
+  contents: read
+jobs:
+  extend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - id: cli
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/stellar
+          key: stellar-cli-30.0.1
+      - if: steps.cli.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y libdbus-1-dev libudev-dev pkg-config
+          cargo install --locked stellar-cli --version 30.0.1
+      - env:
+          ID: ${{ inputs.contract }}
+          WASM: ${{ inputs.wasm }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          [[ "$ID" =~ ^C[A-Z2-7]{55}$ && "$WASM" =~ ^[0-9a-f]{64}$ && "$DAYS" =~ ^[0-9]{1,3}$ ]] || exit 1
+          stellar keys generate funder --network testnet --fund
+          n="--network testnet --source-account funder"
+          stellar contract restore --id "$ID" $n || true
+          stellar contract restore --wasm-hash "$WASM" $n || true
+          echo "instance live until ledger $(stellar contract extend --id "$ID" --ledgers-to-extend $((DAYS * 17280)) --ttl-ledger-only $n)"
+          echo "code live until ledger $(stellar contract extend --wasm-hash "$WASM" --ledgers-to-extend $((DAYS * 17280)) --ttl-ledger-only $n)"
