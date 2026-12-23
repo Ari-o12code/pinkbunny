@@ -207,6 +207,9 @@ for what each control protects.
 
 ## License
 
-PinkBunny is source-available under the [Business Source License 1.1](LICENSE). You can read, copy, modify and run it
-for any non-production use, including testing and review. Production use needs a separate license from the author. On
-2030-12-29 the code converts to the Apache License 2.0.
+Copyright 2026 Al-Ameen Quadri
+
+PinkBunny is licensed under the [Apache License, Version 2.0](LICENSE). You may not use this project except in
+compliance with the License. Unless required by applicable law or agreed to in writing, software distributed under the
+License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and limitations under the License.
