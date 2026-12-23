@@ -10,7 +10,7 @@ export function parseUsdc(s: string): bigint | null {
 
 export { feeUnits as feeFor } from "@cashout/core/src/testRates";
 import { TEST_RATES } from "@cashout/core/src/testRates";
-import { limitsFor } from "@cashout/core/src/limits";
+import { SERVER_MIN, limitsFor } from "@cashout/core/src/limits";
 
 /** Up to 6 decimals, at least 2, so a 0.125 fee is not shown as 0.13. */
 export const formatUsdc = (units: bigint) =>
@@ -43,6 +43,35 @@ export function amountError(s: string, currency?: string): string | null {
   }
   if (u < units(min)) return `The minimum is ${min} USDC`;
   if (u > units(max)) return `The maximum on testnet is ${max.toLocaleString("en-US")} USDC`;
+  return null;
+}
+
+const show = (u: bigint) => String(Number(u) / 10 ** USDC_DECIMALS);
+
+/** Waiting USDC to the cent of a cent, never more than what is held. */
+export const heldUnits = (held: number) => BigInt(Math.floor(held * 10 ** USDC_DECIMALS + 1e-3));
+
+/** The largest payout of waiting USDC this currency takes in one go. */
+export const heldPayout = (held: number, currency?: string) => {
+  const all = heldUnits(held);
+  const max = units(limitsFor(currency).max);
+  return all > max ? max : all;
+};
+
+/** Checks for paying out waiting USDC: any amount the servers take, up to what is held and the currency's maximum. */
+export function heldAmountError(s: string, currency: string | undefined, held: number): string | null {
+  const u = parseUsdc(s);
+  if (u === null) return "Enter an amount like 1 or 0.5";
+  const all = heldUnits(held);
+  const min = units(SERVER_MIN);
+  if (all < min) return `Payouts start at ${SERVER_MIN} USDC. Send from a wallet to add to your waiting USDC`;
+  if (u > all) return `You have ${show(all)} USDC waiting`;
+  if (u < min) return `The minimum is ${SERVER_MIN} USDC`;
+  const { max } = limitsFor(currency);
+  if (u > units(max))
+    return currency === "NGN"
+      ? `Naira payouts are kept to ${max} USDC each on testnet. Pay ${max} now and the rest stays waiting`
+      : `The maximum on testnet is ${max.toLocaleString("en-US")} USDC`;
   return null;
 }
 

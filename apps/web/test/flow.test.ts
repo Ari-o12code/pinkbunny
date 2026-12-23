@@ -5,6 +5,7 @@ import type { P2pStatus } from "@cashout/core/src/p2pClient";
 import { planBridge, type BridgeFees } from "@cashout/core/src/bridgeFee";
 import {
   HELD_SHORT,
+  FUNDS_CHANGED,
   NOT_ARRIVED,
   payoutFrom,
   runCashOut,
@@ -205,6 +206,15 @@ describe("cash-out flow", () => {
       HELD_SHORT,
     );
     expect(calls).toEqual([]);
+  });
+
+  it("stops before a burn the review did not show", async () => {
+    const { d, calls, ledger } = deps([READY, { status: "completed" }]);
+    ledger.held = 20;
+    await expect(
+      runCashOut({ ...base, chain: { id: "solana", kind: "bridge" }, expectBurn: 25_000_000n }, d, progress().on),
+    ).rejects.toThrow(FUNDS_CHANGED);
+    expect(calls.filter((c) => c.startsWith("burn"))).toEqual([]);
   });
 
   it("sends only what the account still needs, and checks the wallet for that much", async () => {

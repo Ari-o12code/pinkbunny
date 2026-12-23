@@ -1,5 +1,6 @@
 // Saved payout accounts for one-tap repeats. The list is encrypted with a non-extractable key kept in
 // IndexedDB, so the stored text never holds an account number. Screens show only the last 4 digits.
+import { fresh } from "../staleChunk";
 export interface Recipient {
   id: string;
   routeId: string;
@@ -72,6 +73,6 @@ export function recipientVault(keys: KeyHolder, store: Store | undefined, subtle
 }
 
 export async function liveVault(): Promise<Vault> {
-  const { indexedDbStore } = await import("./deviceKey");
+  const { indexedDbStore } = await fresh(() => import("./deviceKey"));
   return recipientVault(indexedDbStore<CryptoKey>("pinkbunny", "recipients"), globalThis.localStorage);
 }

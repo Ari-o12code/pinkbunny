@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { EIP1193Provider } from "viem";
 import { UserError } from "../userError";
 import { SOLANA_CHAIN, connectOnce, discoverEvm, forget, remember, remembered, safeIcon, solanaWallets } from "./pick";
+import { fresh } from "../staleChunk";
 
 export type WalletKind = "evm" | "solana" | "stellar";
 export interface Choice {
@@ -78,7 +79,7 @@ export const liveWallets: WalletBackend = {
     if (kind === "solana") return solanaWallets().map((w) => ({ id: w.name, name: w.name, icon: safeIcon(w.icon) }));
     if (kind === "evm")
       return (await discoverEvm()).map(({ id, name, icon }) => ({ id, name, icon: icon ?? sameName(name) }));
-    const { isConnected } = await import("@stellar/varial-sdk");
+    const { isConnected } = await fresh(() => import("@stellar/varial-sdk"));
     // The id stays "freighter" so a pick saved before the rename still restores.
     return (await isConnected()).isConnected ? [{ id: "freighter", name: "Varial" }] : [];
   },
@@ -98,17 +99,17 @@ export const liveWallets: WalletBackend = {
       const icon = own ?? sameName(name);
       const address = silent
         ? ((await provider.request({ method: "eth_accounts" })) as string[])[0]
-        : await (await import("./evm")).account(provider);
+        : await (await fresh(() => import("./evm"))).account(provider);
       if (!address) return silent ? null : Promise.reject(new UserError("The wallet didn't share an account"));
       return { kind, id, name, icon, address };
     }
     if (silent) {
-      const f = await import("@stellar/varial-sdk");
+      const f = await fresh(() => import("@stellar/varial-sdk"));
       if (!(await f.isAllowed()).isAllowed) return null;
       const { address } = await f.getAddress();
       return address ? { kind, id, name: "Varial", address } : null;
     }
-    const signer = await (await import("./varial")).connectVarial();
+    const signer = await (await fresh(() => import("./varial"))).connectVarial();
     return { kind, id, name: "Varial", address: signer.publicKey() };
   },
   async disconnect(c) {
@@ -117,7 +118,8 @@ export const liveWallets: WalletBackend = {
         .find((w) => w.name === c.id)
         ?.features["standard:disconnect"]?.disconnect()
         .catch(() => undefined);
-    if (c.kind === "stellar") await (await import("@stellar/varial-sdk")).disconnect().catch(() => undefined);
+    if (c.kind === "stellar")
+      await (await fresh(() => import("@stellar/varial-sdk"))).disconnect().catch(() => undefined);
     if (c.kind === "evm")
       await evmProvider(c.id)
         .then((p) => p.request({ method: "wallet_revokePermissions", params: [{ eth_accounts: {} }] } as never))

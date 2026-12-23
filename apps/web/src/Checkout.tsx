@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BridgeFees } from "@cashout/core/src/bridgeFee";
 import { CHAINS } from "./chains";
 import { bridgeTime } from "./services/flow";
@@ -7,6 +7,10 @@ import { FeeInfo } from "./FeeInfo";
 import { TxLink } from "./TxLink";
 import { LowUsdcError } from "./userError";
 import { RunError } from "./RunError";
+import { UpdateBar } from "./UpdateBar";
+import { useNewVersion } from "./newVersion";
+import { beforeReload, fresh } from "./staleChunk";
+import { pageDraft, saveDraft } from "./draft";
 import { checkoutStep, steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
@@ -42,8 +46,18 @@ interface Run {
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 
 export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e: CheckoutEvent) => void }) {
-  const [chainId, setChainId] = useState(CHAINS.some((c) => c.id === order?.chainId) ? order!.chainId! : CHAINS[0].id);
+  const [chainId, setChainId] = useState(() => {
+    if (CHAINS.some((c) => c.id === order?.chainId)) return order!.chainId!;
+    const d = pageDraft()?.chainId;
+    return d && CHAINS.some((c) => c.id === d) ? d : CHAINS[0].id;
+  });
   const [run, setRun] = useState<Run | null>(null);
+  const newer = useNewVersion();
+  const picked = useRef(chainId);
+  useEffect(() => {
+    picked.current = chainId;
+  });
+  useEffect(() => beforeReload(() => saveDraft({ chainId: picked.current })), []);
   const [fees, setFees] = useState<BridgeFees | null>();
   const chain = CHAINS.find((c) => c.id === chainId)!;
   const needsWallet = useNeedsWallet(chainId);
@@ -57,7 +71,9 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     [order?.chainId],
   );
   useEffect(() => {
-    import("./services/relayer").then((r) => r.bridgeFees()).then(setFees, () => setFees(null));
+    fresh(() => import("./services/relayer"))
+      .then((r) => r.bridgeFees())
+      .then(setFees, () => setFees(null));
   }, []);
   if (!order) return <p className="err">This checkout link is missing the merchant or the amount.</p>;
   const label = (id: Exclude<CheckoutStage, "bridge" | "connect">) =>
@@ -72,7 +88,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
     const update = (u: Partial<Run>) => setRun((r) => (r ? { ...r, ...u } : r));
     let current: CheckoutStage | undefined;
     try {
-      const { liveCheckoutDeps } = await import("./services/live");
+      const { liveCheckoutDeps } = await fresh(() => import("./services/live"));
       const r = await runCheckout(
         { chain, merchant: order!.merchant, amount: order!.amount, reference: order!.reference },
         await liveCheckoutDeps(),
@@ -104,6 +120,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
   if (!run)
     return (
       <div>
+        {newer && <UpdateBar />}
         <h2>Pay {order.label || "this merchant"}</h2>
         <p className="amount">{order.amount} USDC</p>
         <fieldset>
@@ -170,6 +187,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
   const timing = run.endAt ? transferTiming(run.times, run.endAt) : null;
   return (
     <div>
+      {newer && (done || !!run.error) && <UpdateBar />}
       <h2>{done ? "Paid" : run.error ? "Stopped" : "Paying"}</h2>
       <ol className="stages">
         {steps(

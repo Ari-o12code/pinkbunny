@@ -68,6 +68,8 @@ export interface CashOut {
   mobile: boolean;
   /** The bridge terms quoted to the user. Circle's fee comes out of `amount` before the payout. */
   plan?: BridgePlan;
+  /** What the review said would be burned. The flow stops rather than burn a different amount. */
+  expectBurn?: bigint;
   /** A window the caller opened during the click, so the browser lets it through. */
   popup?: { location: { href: string }; close(): void; closed?: boolean } | null;
 }
@@ -220,12 +222,14 @@ async function bridgeIn(
   signer: TxSigner,
   deps: FlowDeps,
   on: Progress,
+  expectBurn?: bigint,
 ) {
   on.stage("send");
   const account = signer.publicKey();
   const want = toUnits6(net);
   const held = await heldUnits(deps, account);
   const gross = burnFor(held, want, planned.maxFee);
+  if (expectBurn !== undefined && gross !== expectBurn) throw new UserError(FUNDS_CHANGED);
   if (gross === 0n) {
     on.note("Using USDC already on your account");
     on.held?.();
@@ -245,6 +249,21 @@ async function bridgeIn(
 }
 
 const MIN_BURN = usdcToUnits6(String(SERVER_MIN));
+
+export const FUNDS_CHANGED = "Your waiting USDC changed since you checked. Go back and confirm again.";
+
+/**
+ * Where a bridge cash-out's USDC comes from, given what waits on the device account. When the waiting USDC covers
+ * the payout, nothing crosses a chain and no Circle fee applies: `use` is paid out of it. Otherwise `use` of it is
+ * topped up by a burn of `burn`, Circle's fee included.
+ */
+export function fundingFor(held: bigint, amount: bigint, maxFee: bigint) {
+  const net = amount > maxFee ? amount - maxFee : 0n;
+  const burn = burnFor(held, net, maxFee);
+  if (burn === 0n) return { use: held < amount ? held : amount, burn };
+  const arrives = burn - maxFee;
+  return { use: arrives >= net ? 0n : net - arrives, burn };
+}
 
 /**
  * What to burn so `want` is on Stellar, counting USDC already there: the gap, at least the relayer's
@@ -309,7 +328,8 @@ export async function runCashOut(q: CashOut, deps: FlowDeps, on: Progress): Prom
 
   let hash: string;
   if (source || q.chain.kind === "held") {
-    if (source) await bridgeIn(source, q.chain.id, payout.amount, q.plan ?? STANDARD_PLAN, signer, deps, on);
+    if (source)
+      await bridgeIn(source, q.chain.id, payout.amount, q.plan ?? STANDARD_PLAN, signer, deps, on, q.expectBurn);
     else await coverFromHeld(deps, signer, payout.amount);
     on.stage("pay");
     hash = await deps.payAnchor(signer, payout);
@@ -362,7 +382,7 @@ export async function runP2p(q: CashOut & { bankCode?: string }, deps: FlowDeps,
     bankCode: q.bankCode,
   });
   const { order } = run;
-  if (source) await bridgeIn(source, q.chain.id, order.amount, q.plan ?? STANDARD_PLAN, signer, deps, on);
+  if (source) await bridgeIn(source, q.chain.id, order.amount, q.plan ?? STANDARD_PLAN, signer, deps, on, q.expectBurn);
   else if (q.chain.kind === "held") await coverFromHeld(deps, signer, order.amount);
   else await deps.holdUsdc(signer, order.amount);
 

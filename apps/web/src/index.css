@@ -511,6 +511,24 @@ button.link:hover {
   font-size: 14px;
   border-radius: 999px;
 }
+.update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--pink-100);
+  font-size: 14px;
+}
+.update button.small {
+  width: auto;
+  padding: 8px 16px;
+  font-size: 14px;
+  border-radius: 999px;
+}
 .held {
   margin: 0;
   font-size: 14px;

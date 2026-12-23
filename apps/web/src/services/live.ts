@@ -3,27 +3,32 @@ import type { EvmChain } from "@cashout/core/src/constants";
 import type { CheckoutDeps } from "./checkout";
 import type { FlowDeps } from "./flow";
 import { RELAYER_URL } from "./config";
+import { fresh } from "../staleChunk";
 
 const EVM_CHAIN: Record<string, EvmChain> = { base: "baseSepolia", ethereum: "ethereumSepolia" };
 
 export async function liveDeps(): Promise<FlowDeps> {
   const [anchor, device, relayer, pay, varial, p2p, burns] = await Promise.all([
-    import("./anchor"),
-    import("./deviceKey"),
-    import("./relayer"),
-    import("./stellarPay"),
-    import("../wallets/varial"),
-    import("@cashout/core/src/p2pClient"),
-    import("./pendingBurn"),
+    fresh(() => import("./anchor")),
+    fresh(() => import("./deviceKey")),
+    fresh(() => import("./relayer")),
+    fresh(() => import("./stellarPay")),
+    fresh(() => import("../wallets/varial")),
+    fresh(() => import("@cashout/core/src/p2pClient")),
+    fresh(() => import("./pendingBurn")),
   ]);
   return {
     async sourceWallet(chain) {
-      const pick = await import("../wallets/pick");
+      const pick = await fresh(() => import("../wallets/pick"));
       if (chain === "solana")
-        return (await import("../wallets/solana")).connectSolana(undefined, undefined, pick.remembered("solana"));
+        return (await fresh(() => import("../wallets/solana"))).connectSolana(
+          undefined,
+          undefined,
+          pick.remembered("solana"),
+        );
       const evm = EVM_CHAIN[chain];
       if (!evm) throw new Error(`Unknown source chain ${chain}`);
-      return (await import("../wallets/evm")).connectEvm(evm, await pick.pickedEvm());
+      return (await fresh(() => import("../wallets/evm"))).connectEvm(evm, await pick.pickedEvm());
     },
     deviceSigner: () => device.deviceSigner(device.indexedDbStore()),
     stellarWallet: varial.connectVarial,
@@ -48,7 +53,11 @@ export async function liveDeps(): Promise<FlowDeps> {
 }
 
 export async function liveCheckoutDeps(): Promise<CheckoutDeps> {
-  const [deps, relayer, pay] = await Promise.all([liveDeps(), import("./relayer"), import("./stellarPay")]);
+  const [deps, relayer, pay] = await Promise.all([
+    liveDeps(),
+    fresh(() => import("./relayer")),
+    fresh(() => import("./stellarPay")),
+  ]);
   return {
     sourceWallet: deps.sourceWallet,
     stellarWallet: deps.stellarWallet,
