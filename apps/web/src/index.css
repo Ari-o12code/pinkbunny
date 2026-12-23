@@ -563,11 +563,14 @@ button.link:hover {
     display: none;
   }
   .top:has(.update-slot:not(:empty)) {
-    flex-wrap: wrap;
+    position: relative;
+    padding-bottom: 50px;
   }
   .top:has(.update-slot:not(:empty)) .update-slot {
-    order: 1;
-    flex-basis: 100%;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
   }
   .update-slot .update {
     flex: 1;
