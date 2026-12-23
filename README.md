@@ -237,7 +237,7 @@ The P2P route pays out through a liquidity provider (LP) instead of a payout par
 
 If the LP has not marked the order paid within an hour, anyone can call `refund`, and the USDC goes back to the user. The site calls it when the deadline passes. An order that the LP marked paid and the user never released goes to the admin, who settles it with `resolve`.
 
-The testnet escrow is `CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4`. The `escrow-deploy` workflow deploys it and extends the contract instance and code for 30 days, so they stay live until about 15 January 2027 unless the workflow extends them again. Each order pays rent for its own storage only, for eight days, which outlasts the longest timeout the contract accepts.
+The testnet escrow is `CACLYLLXOKZFXQ7SYU6NXJVM7UPLLEKFRD4RMH5UWWKA6KPXWODLTUD4`. Each order pays rent for its own storage only, for eight days, which outlasts the longest timeout the contract accepts.
 
 To run the route end to end on testnet, start the `e2e` workflow with `route` set to `p2p`. The `checkout` route pays a merchant from a fresh Stellar wallet and verifies the payment. Naira test payouts are capped at 140 NGN, which covers the 0.1 USDC naira limit. The default `sep24` route also sends the approval endpoint a changed amount and an unknown reference, and fails if either is approved.
 
