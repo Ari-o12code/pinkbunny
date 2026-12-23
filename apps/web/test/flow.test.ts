@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LowUsdcError } from "../src/userError";
 import type { TxSigner } from "@cashout/core/src/anchor";
 import type { P2pStatus } from "@cashout/core/src/p2pClient";
 import { planBridge, type BridgeFees } from "@cashout/core/src/bridgeFee";
@@ -252,6 +253,16 @@ describe("cash-out flow", () => {
       "Add USDC",
     );
     expect(calls).toEqual(["wallet:solana"]);
+
+    const low = deps([READY]);
+    const fromLow = low.d.sourceWallet;
+    low.d.sourceWallet = async (chain) => ({
+      ...(await fromLow(chain)),
+      shortfall: async () => "This wallet holds 0 USDC on Solana devnet, less than the 25 USDC you chose.",
+    });
+    await expect(
+      runCashOut({ ...base, chain: { id: "solana", kind: "bridge" } }, low.d, progress().on),
+    ).rejects.toBeInstanceOf(LowUsdcError);
 
     const own = deps([READY]);
     own.d.stellarShortfall = async (_s, amount) => `short of ${amount}`;

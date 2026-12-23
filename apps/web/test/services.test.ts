@@ -6,7 +6,8 @@ import { signedBy } from "@cashout/core/src/signatures";
 import { deviceSigner, type KeyStore } from "../src/services/deviceKey";
 import { openAccount, payAnchor, requestMint, RelayerError } from "../src/services/relayer";
 import { stellarShortfall } from "../src/services/stellarPay";
-import { lowUsdc } from "../src/wallets/shortfall";
+import { lowUsdc, shortfallError } from "../src/wallets/shortfall";
+import { LowUsdcError } from "../src/userError";
 import { connectHosts } from "../vite.config";
 
 const memoryStore = (): KeyStore & { pair?: CryptoKeyPair } => {
@@ -193,7 +194,9 @@ describe("wallet balance check", () => {
 
   it("explains when USDC and spare XLM both fall short", async () => {
     const f = horizon([usdc("0.5"), { asset_type: "native", balance: "3" }]);
-    expect(await stellarShortfall("G", "1", "https://h", f)).toMatch(/holds 0.5 USDC and not enough XLM/);
+    const short = (await stellarShortfall("G", "1", "https://h", f))!;
+    expect(short).toMatch(/holds 0.5 USDC and not enough XLM/);
+    expect(shortfallError(short)).toBeInstanceOf(LowUsdcError);
     const missing = (async () => new Response("", { status: 404 })) as typeof fetch;
     expect(await stellarShortfall("G", "1", "https://h", missing)).toMatch(/not funded/);
   });

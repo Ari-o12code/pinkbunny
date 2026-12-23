@@ -5,6 +5,7 @@ import { DOMAIN } from "@cashout/core/src/constants";
 import { STANDARD_PLAN, confirmPlan, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { SERVER_MIN } from "@cashout/core/src/limits";
 import { UserError } from "../userError";
+import { shortfallError } from "../wallets/shortfall";
 import type { BurnStore } from "./pendingBurn";
 import type { Payout } from "./memo";
 import type { P2pRun, Withdrawal } from "./anchor";
@@ -173,7 +174,7 @@ async function connect(q: CashOut, deps: FlowDeps, on: Progress) {
     const send = burnFor(await heldUnits(deps, signer.publicKey()), toUnits6(netOf(q)), plan.maxFee);
     if (send > 0n) short = await source.shortfall?.(send).catch(() => null);
   } else short = await deps.stellarShortfall?.(own!, q.amount).catch(() => null);
-  if (short) throw new UserError(short);
+  if (short) throw shortfallError(short);
   if (bridge) {
     on.stage("account");
     await deps.openAccount(signer);

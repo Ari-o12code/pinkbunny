@@ -4,6 +4,7 @@ import { units6ToString } from "@cashout/core/src/amount";
 import { STANDARD_PLAN, grossForNet, planBridge, type BridgeFees } from "@cashout/core/src/bridgeFee";
 import { SOURCE_DOMAIN, bridgeNote, toUnits6, type BridgeWallet } from "./flow";
 import { UserError } from "../userError";
+import { shortfallError } from "../wallets/shortfall";
 import type { Payout } from "./memo";
 
 export type CheckoutStage = "connect" | "send" | "bridge" | "pay";
@@ -54,7 +55,7 @@ export async function runCheckout(
   if (q.chain.kind === "native") {
     const signer = await deps.stellarWallet();
     const short = await deps.stellarShortfall?.(signer, q.amount).catch(() => null);
-    if (short) throw new UserError(short);
+    if (short) throw shortfallError(short);
     on.stage("pay");
     const payout: Payout = { destination: q.merchant, amount: q.amount, memo: q.reference, memoType: "text" };
     return { hash: await deps.payFromWallet(signer, payout), received: q.amount };
@@ -63,7 +64,7 @@ export async function runCheckout(
   on.stage("send");
   const { gross, plan } = checkoutBurn(await deps.bridgeFees().catch(() => null), q.chain.id, toUnits6(q.amount));
   const short = await source.shortfall?.(gross).catch(() => null);
-  if (short) throw new UserError(short);
+  if (short) throw shortfallError(short);
   const burnTx = await source.burn(gross, q.merchant, plan);
   on.stage("bridge");
   on.bridged?.(plan.fast);

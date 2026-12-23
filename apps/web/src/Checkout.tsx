@@ -5,6 +5,8 @@ import { bridgeTime } from "./services/flow";
 import { checkoutBurn, checkoutStages, runCheckout, type CheckoutStage } from "./services/checkout";
 import { FeeInfo } from "./FeeInfo";
 import { TxLink } from "./TxLink";
+import { LowUsdcError } from "./userError";
+import { RunError } from "./RunError";
 import { checkoutStep, steps } from "./stages";
 import { userMessage } from "./errors";
 import { reportError } from "./services/report";
@@ -30,6 +32,7 @@ interface Run {
   at: number;
   note: string;
   error: string;
+  faucet?: boolean;
   hash: string;
   received: string;
   times: StageTimes;
@@ -88,7 +91,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
       onEvent?.({ event: "paid", tx: r.hash });
     } catch (e) {
       reportError(e, current, chain.wallet);
-      update({ error: userMessage(e, current, "Payment") });
+      update({ error: userMessage(e, current, "Payment"), faucet: e instanceof LowUsdcError });
       onEvent?.({ event: "error" });
     }
   }
@@ -189,7 +192,7 @@ export function Checkout({ order, onEvent }: { order: Order | null; onEvent?: (e
       )}
       {run.error && (
         <>
-          <p className="err">{run.error}</p>
+          <RunError error={run.error} faucet={run.faucet} />
           <button onClick={() => setRun(null)}>Try again</button>
         </>
       )}

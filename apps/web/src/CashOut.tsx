@@ -34,6 +34,8 @@ import { FEE_BPS, PAYOUT_DETAIL, ROUTES, type Route } from "./routes";
 import { RATES_AS_OF, amountOutMinor } from "@cashout/core/src/testRates";
 import { CHAINS, explorerUrl, type SourceChain } from "./chains";
 import { TxLink } from "./TxLink";
+import { LowUsdcError } from "./userError";
+import { RunError } from "./RunError";
 import {
   TEST_ACCOUNT,
   accountError,
@@ -71,6 +73,7 @@ interface Run {
   at: number;
   note: string;
   error: string;
+  faucet?: boolean;
   detailsUrl: string;
   done: boolean;
   p2p: boolean;
@@ -288,7 +291,7 @@ export function CashOut({
       onEvent?.({ event: "done" });
     } catch (e) {
       reportError(e, current, chain.wallet);
-      update({ error: userMessage(e, current), confirming: false });
+      update({ error: userMessage(e, current), faucet: e instanceof LowUsdcError, confirming: false });
       onEvent?.({ event: "error" });
     }
   }
@@ -357,7 +360,7 @@ export function CashOut({
     } catch (e) {
       reportError(e, current, chain.wallet);
       popup?.close();
-      update({ error: userMessage(e, current) });
+      update({ error: userMessage(e, current), faucet: e instanceof LowUsdcError });
       onEvent?.({ event: "error" });
     }
   }
@@ -656,7 +659,7 @@ export function CashOut({
               The money arrived, release the USDC
             </button>
           )}
-          {run.error && <p className="err">{run.error}</p>}
+          {run.error && <RunError error={run.error} faucet={run.faucet} />}
           {(run.done || run.error) && <button onClick={() => setStep("form")}>Send another</button>}
         </div>
       )}
