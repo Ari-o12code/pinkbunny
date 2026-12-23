@@ -10,6 +10,21 @@ Testnet and devnet only.
 - People who hold USDC on Solana, Base, Ethereum or Stellar and want it in a local bank or mobile-money account.
 - Apps that pay their users in USDC. The widget adds a cash-out, and the checkout takes payments from any of the four chains.
 
+## What's New Here
+
+- **One flow from another chain to a bank account.** A user sends USDC from Solana, Base or Ethereum, Circle CCTP V2 mints it on
+  Stellar through the forwarder's `mint_and_forward`, and our SEP-24 anchor pays it out to a bank or mobile-money account. Circle
+  CCTP went live on Stellar in 2026.
+- **No Stellar wallet needed.** Users who come from another chain get a hidden Stellar account that a key in their browser
+  controls. The relayer sponsors its reserve and pays the Stellar fees for the mint and the payout payment.
+- **Stellar wallets too.** Varial users pay in USDC, or in XLM that a path payment swaps to USDC.
+- **A bank payout on testnet.** Naira payouts go out as Paystack test-mode transfers to a bank account.
+- **A P2P route on Soroban.** Our escrow contract holds the USDC until a liquidity provider pays the bank, and refunds it after a
+  deadline.
+- **One core, three surfaces.** The site, an embeddable cash-out widget and a checkout share the same bridge and payout code.
+- **Transfers that finish themselves.** A mint that waits on Circle finishes on a later visit, and a late or wrong payment to the
+  anchor goes back in USDC.
+
 ## What Is Real and What Is Simulated
 
 - Every transfer between chains is a real Circle CCTP transfer on testnet and devnet.
@@ -37,6 +52,19 @@ Testnet and devnet only.
 
 Everything runs on Stellar testnet, Solana devnet, Base Sepolia and Ethereum Sepolia. Naira payouts go through Paystack test mode, and GHS, TRY and USD payouts are simulated.
 
+### Try It in 3 Minutes
+
+1. In Phantom, turn on testnet mode and pick Solana devnet.
+2. Get devnet SOL for fees from [Solana's faucet](https://faucet.solana.com/) and test USDC from
+   [Circle's faucet](https://faucet.circle.com/) (Solana Devnet). Circle's faucet gives 20 USDC per address on each chain every
+   2 hours, on Stellar testnet, Base Sepolia and Ethereum Sepolia as well.
+3. On https://www.pinkbunny.app, pick Solana, enter 0.1, keep Nigerian bank, select **Use 1000000001 at Zenith Bank** and connect
+   your wallet.
+4. Approve in Phantom. The progress card shows each step, and the result links every transaction on its explorer.
+
+If a wallet holds too little USDC, the page says so and links to Circle's faucet. To see the flows without a wallet, open the
+`e2e` workflow runs under Actions, which run each route on testnet with throwaway keys.
+
 ### Contracts and Accounts (Stellar testnet)
 
 | What                                     | ID                                                         |
@@ -52,35 +80,36 @@ Everything runs on Stellar testnet, Solana devnet, Base Sepolia and Ethereum Sep
 
 ### Sample Transactions
 
-| Flow                                                                                                         | Network          | Hash                                                                                       |
-| ------------------------------------------------------------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------ |
-| Solana burn to Stellar                                                                                       | Solana devnet    | `oNSBMKTd9e1Axh4y1P8vhgxa7TxtreaJKJwzXuc26TB7wvhromJtbhxUvatLMLDpq514gVZHKnTmr7Aq2KTYb6g`  |
-| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | `d83c81478c8d12cedd47fa3075fd27bb6803ff5704cac0b6c56fcc81f58c6f51`                         |
-| Base Sepolia burn to Stellar                                                                                 | Base Sepolia     | `0x7f6f79850be6545f49dc7ab5d323dac43bfa32e32f39967270b1b7682f0d54fe`                       |
-| Its `mint_and_forward` on Stellar, 1 USDC to a user with 0 XLM                                               | Stellar testnet  | `3c0ddd6cca775c939343cc211910eabdf7e2ae3f6373c026efdab1f50d8bdc73`                         |
-| Ethereum Sepolia burn to Stellar                                                                             | Ethereum Sepolia | `0xaf91e3eb9ebf14c238c6e5b02eadaca7fb0d3c2e7989175b76301d4484bbb508`                       |
-| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | `4b96c97ff005c4717e0d758993700e8a81964b08f705982f6e0c86b1645c727f`                         |
-| Base Sepolia fast transfer: attested in 15 s, on Stellar 22 s after the burn, Circle fee 0.00013 USDC        | Base Sepolia     | `0x103231a8bdbef61c3d2c1f85498f8b3137c2c3bdfce1e2f9eb9bd6c502037a91`                       |
-| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | `f849933d8c933395112180ab3e4343eb4910015aa6b0d6e6d1a8e40339169c37`                         |
-| Ethereum Sepolia fast transfer: attested in 46 s, on Stellar 48 s after the burn, Circle fee 0.0001 USDC     | Ethereum Sepolia | `0x03aee98f02ea1193e1809ad8a71563bf46d81de9a48fc0bcfe378f0d16995a1b`                       |
-| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | `1407c770b497021bf4535004749ec8d00be9960e5f7791b1bb7eec049eb8727a`                         |
-| Solana fast transfer: attested in 5 s, on Stellar 13 s after the burn, Circle fee 0.0001 USDC                | Solana devnet    | `2KKBsef7zxZp7bNnDSHdnUKMaVmiV4hFCGsZmb3j4ihciTknmtqNWQzoCRpWEob82Qqd5LoHWGAGPgs7gCbREcvJ` |
-| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | `7f3ba7f2c040d0ec9533d6c8d27649e993e61aab4e4d6a93ab06b783bf15d337`                         |
-| Bank payout: sponsored USDC payment to the anchor, paid out through Paystack test mode                       | Stellar testnet  | `103ca2b23b1fbf0d8ef76def344985fb778f8ea7dad0a4786e0491d3db7c81e9`                         |
-| GHS cash-out: 2 USDC paid to the anchor, 23.56 GHS out on the simulated rail                                 | Stellar testnet  | `49468948d0f9edf5c9f1629ec06e60526504aa4ecf3fff46d6d1a3720d301bcc`                         |
-| TRY cash-out: 2 USDC paid to the anchor, 102.03 TRY out on the simulated rail                                | Stellar testnet  | `6fa89c83128677790212fa466fa74a905d5c086ad159ee9159642d0f4d1510eb`                         |
-| P2P: LP marks an escrow order paid                                                                           | Stellar testnet  | `383b8e3962e4fd263b6993fd767a91522c66843ea16b1fe524f371aa6f89db7d`                         |
-| P2P: user releases the escrow, fee sponsored                                                                 | Stellar testnet  | `369ae16cb93a321c07f54ff6b2e126f605c9758fd5df98ad7c64a5e697f936e5`                         |
-| Checkout paid from a Stellar wallet, with the order reference as memo                                        | Stellar testnet  | `8bf6853a8d275522ee7aa96a79681f8986d1dde228e861a8ee7aac4091abceaf`                         |
-| Checkout paid from Phantom on Solana devnet, minted to the treasury before the demo shop had its own account | Stellar testnet  | `7bed33939194573b4b2b577a9060f1d58c4c51a5cd858d7517484a1b28322e27`                         |
+| Flow                                                                                                         | Network          | Hash                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Solana burn to Stellar                                                                                       | Solana devnet    | [`oNSBMKTd9e1Axh4y1P8vhgxa7TxtreaJKJwzXuc26TB7wvhromJtbhxUvatLMLDpq514gVZHKnTmr7Aq2KTYb6g`](https://explorer.solana.com/tx/oNSBMKTd9e1Axh4y1P8vhgxa7TxtreaJKJwzXuc26TB7wvhromJtbhxUvatLMLDpq514gVZHKnTmr7Aq2KTYb6g?cluster=devnet)   |
+| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | [`d83c81478c8d12cedd47fa3075fd27bb6803ff5704cac0b6c56fcc81f58c6f51`](https://stellar.expert/explorer/testnet/tx/d83c81478c8d12cedd47fa3075fd27bb6803ff5704cac0b6c56fcc81f58c6f51)                                                    |
+| Base Sepolia burn to Stellar                                                                                 | Base Sepolia     | [`0x7f6f79850be6545f49dc7ab5d323dac43bfa32e32f39967270b1b7682f0d54fe`](https://sepolia.basescan.org/tx/0x7f6f79850be6545f49dc7ab5d323dac43bfa32e32f39967270b1b7682f0d54fe)                                                           |
+| Its `mint_and_forward` on Stellar, 1 USDC to a user with 0 XLM                                               | Stellar testnet  | [`3c0ddd6cca775c939343cc211910eabdf7e2ae3f6373c026efdab1f50d8bdc73`](https://stellar.expert/explorer/testnet/tx/3c0ddd6cca775c939343cc211910eabdf7e2ae3f6373c026efdab1f50d8bdc73)                                                    |
+| Ethereum Sepolia burn to Stellar                                                                             | Ethereum Sepolia | [`0xaf91e3eb9ebf14c238c6e5b02eadaca7fb0d3c2e7989175b76301d4484bbb508`](https://sepolia.etherscan.io/tx/0xaf91e3eb9ebf14c238c6e5b02eadaca7fb0d3c2e7989175b76301d4484bbb508)                                                           |
+| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | [`4b96c97ff005c4717e0d758993700e8a81964b08f705982f6e0c86b1645c727f`](https://stellar.expert/explorer/testnet/tx/4b96c97ff005c4717e0d758993700e8a81964b08f705982f6e0c86b1645c727f)                                                    |
+| Base Sepolia fast transfer: attested in 15 s, on Stellar 22 s after the burn, Circle fee 0.00013 USDC        | Base Sepolia     | [`0x103231a8bdbef61c3d2c1f85498f8b3137c2c3bdfce1e2f9eb9bd6c502037a91`](https://sepolia.basescan.org/tx/0x103231a8bdbef61c3d2c1f85498f8b3137c2c3bdfce1e2f9eb9bd6c502037a91)                                                           |
+| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | [`f849933d8c933395112180ab3e4343eb4910015aa6b0d6e6d1a8e40339169c37`](https://stellar.expert/explorer/testnet/tx/f849933d8c933395112180ab3e4343eb4910015aa6b0d6e6d1a8e40339169c37)                                                    |
+| Ethereum Sepolia fast transfer: attested in 46 s, on Stellar 48 s after the burn, Circle fee 0.0001 USDC     | Ethereum Sepolia | [`0x03aee98f02ea1193e1809ad8a71563bf46d81de9a48fc0bcfe378f0d16995a1b`](https://sepolia.etherscan.io/tx/0x03aee98f02ea1193e1809ad8a71563bf46d81de9a48fc0bcfe378f0d16995a1b)                                                           |
+| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | [`1407c770b497021bf4535004749ec8d00be9960e5f7791b1bb7eec049eb8727a`](https://stellar.expert/explorer/testnet/tx/1407c770b497021bf4535004749ec8d00be9960e5f7791b1bb7eec049eb8727a)                                                    |
+| Solana fast transfer: attested in 5 s, on Stellar 13 s after the burn, Circle fee 0.0001 USDC                | Solana devnet    | [`2KKBsef7zxZp7bNnDSHdnUKMaVmiV4hFCGsZmb3j4ihciTknmtqNWQzoCRpWEob82Qqd5LoHWGAGPgs7gCbREcvJ`](https://explorer.solana.com/tx/2KKBsef7zxZp7bNnDSHdnUKMaVmiV4hFCGsZmb3j4ihciTknmtqNWQzoCRpWEob82Qqd5LoHWGAGPgs7gCbREcvJ?cluster=devnet) |
+| Its `mint_and_forward` on Stellar                                                                            | Stellar testnet  | [`7f3ba7f2c040d0ec9533d6c8d27649e993e61aab4e4d6a93ab06b783bf15d337`](https://stellar.expert/explorer/testnet/tx/7f3ba7f2c040d0ec9533d6c8d27649e993e61aab4e4d6a93ab06b783bf15d337)                                                    |
+| Bank payout: sponsored USDC payment to the anchor, paid out through Paystack test mode                       | Stellar testnet  | [`103ca2b23b1fbf0d8ef76def344985fb778f8ea7dad0a4786e0491d3db7c81e9`](https://stellar.expert/explorer/testnet/tx/103ca2b23b1fbf0d8ef76def344985fb778f8ea7dad0a4786e0491d3db7c81e9)                                                    |
+| GHS cash-out: 2 USDC paid to the anchor, 23.56 GHS out on the simulated rail                                 | Stellar testnet  | [`49468948d0f9edf5c9f1629ec06e60526504aa4ecf3fff46d6d1a3720d301bcc`](https://stellar.expert/explorer/testnet/tx/49468948d0f9edf5c9f1629ec06e60526504aa4ecf3fff46d6d1a3720d301bcc)                                                    |
+| TRY cash-out: 2 USDC paid to the anchor, 102.03 TRY out on the simulated rail                                | Stellar testnet  | [`6fa89c83128677790212fa466fa74a905d5c086ad159ee9159642d0f4d1510eb`](https://stellar.expert/explorer/testnet/tx/6fa89c83128677790212fa466fa74a905d5c086ad159ee9159642d0f4d1510eb)                                                    |
+| P2P: LP marks an escrow order paid                                                                           | Stellar testnet  | [`383b8e3962e4fd263b6993fd767a91522c66843ea16b1fe524f371aa6f89db7d`](https://stellar.expert/explorer/testnet/tx/383b8e3962e4fd263b6993fd767a91522c66843ea16b1fe524f371aa6f89db7d)                                                    |
+| P2P: user releases the escrow, fee sponsored                                                                 | Stellar testnet  | [`369ae16cb93a321c07f54ff6b2e126f605c9758fd5df98ad7c64a5e697f936e5`](https://stellar.expert/explorer/testnet/tx/369ae16cb93a321c07f54ff6b2e126f605c9758fd5df98ad7c64a5e697f936e5)                                                    |
+| Checkout paid from a Stellar wallet, with the order reference as memo                                        | Stellar testnet  | [`8bf6853a8d275522ee7aa96a79681f8986d1dde228e861a8ee7aac4091abceaf`](https://stellar.expert/explorer/testnet/tx/8bf6853a8d275522ee7aa96a79681f8986d1dde228e861a8ee7aac4091abceaf)                                                    |
+| Checkout paid from Phantom on Solana devnet, minted to the treasury before the demo shop had its own account | Stellar testnet  | [`7bed33939194573b4b2b577a9060f1d58c4c51a5cd858d7517484a1b28322e27`](https://stellar.expert/explorer/testnet/tx/7bed33939194573b4b2b577a9060f1d58c4c51a5cd858d7517484a1b28322e27)                                                    |
 
 Burns use CCTP Fast Transfer when Circle offers it for the route and the amount fits its allowance, and the Standard path otherwise. Circle's fast fee is read from its fee API before each burn and added to the quote. The first three bridge runs above used the Standard path, which took about 20 seconds from Solana. From Base and Ethereum, Circle's Standard path waits for finality, which takes about 20 minutes. The site quotes those times only when it falls back to Standard.
 
-Look up a Stellar hash at `https://stellar.expert/explorer/testnet/tx/<hash>` the Solana one at `https://explorer.solana.com/tx/<hash>?cluster=devnet`, and the EVM ones at `https://sepolia.basescan.org/tx/<hash>` or `https://sepolia.etherscan.io/tx/<hash>`.
+Each hash links to its explorer.
 
 ## How to Run
 
-You need Node.js 22 or later, pnpm 12 (`corepack enable`) and Rust for the escrow contract tests.
+You need Node.js 22 or later, pnpm 12 (`corepack enable`) and Rust for the escrow contract tests. Agents can follow
+[AGENTS.md](AGENTS.md).
 
 ```
 pnpm install
@@ -91,7 +120,18 @@ pnpm test
 
 ### Run the Stack Locally
 
-The anchor, the relayer and the site run as three processes. Each reads a git-ignored `.env` next to its `.env.example`.
+One command makes throwaway testnet keys, funds them from friendbot and starts the anchor, the relayer and the site:
+
+```
+pnpm demo         # site on http://localhost:5173, anchor on :8787, relayer on :8788
+pnpm demo:check   # in a second terminal: checks the site, a SEP-10 sign-in and the relayer
+```
+
+The keys go to the git-ignored `services/anchor/.env` and `services/relayer/.env`, and only public keys are printed. The command
+runs on Stellar testnet only. `pnpm demo --no-start` writes and funds the keys without starting anything.
+
+To set the services up by hand instead, copy each `.env.example` to `.env` and fill in the variables below. A missing or wrong
+key stops the service with a one-line message that names it.
 
 ```
 cp services/anchor/.env.example services/anchor/.env
