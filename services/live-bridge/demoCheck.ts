@@ -6,11 +6,12 @@ const site = "http://localhost:5173";
 const anchor = "localhost:8787";
 const relayer = "http://localhost:8788";
 
-async function waitFor(url: string, tries = 60) {
+// Waits until the address answers. With anyStatus, any HTTP answer counts, so a 404 shows the server is up.
+async function waitFor(url: string, anyStatus = false, tries = 60) {
   for (let i = 0; i < tries; i++) {
     try {
       const r = await fetch(url);
-      if (r.ok) return r;
+      if (r.ok || anyStatus) return r;
     } catch {}
     await new Promise((f) => setTimeout(f, 2000));
   }
@@ -27,6 +28,7 @@ const token = await sep10Token(anchor, await readAnchorToml(anchor, { allowHttp:
 if (!token) throw new Error("anchor gave no SEP-10 token");
 console.log("anchor: SEP-10 sign-in works");
 
+await waitFor(`${relayer}/`, true);
 const r = await fetch(`${relayer}/v1/accounts`, {
   method: "POST",
   headers: { "content-type": "application/json", origin: site },
