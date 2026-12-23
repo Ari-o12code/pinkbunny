@@ -55,17 +55,31 @@ const payees = (v: string | undefined) => {
 const seed = (v: string | undefined) => (v && StrKey.isValidEd25519SecretSeed(v) ? Keypair.fromSecret(v) : null);
 
 const horizon = new Horizon.Server(STELLAR.horizon);
+const offline = (e: unknown) =>
+  /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT/.test(
+    `${(e as Error)?.message} ${((e as { cause?: Error })?.cause as { code?: string })?.code ?? ""}`,
+  );
+/** Runs a network call and names the host when it can't be reached. */
+async function reach<T>(url: string, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (offline(e))
+      throw new Error(`Can't reach ${new URL(url).host}. The demo needs network access to Stellar testnet.`);
+    throw e;
+  }
+}
 const usdc = new Asset("USDC", STELLAR.usdcIssuer);
 
 async function funded(kp: Keypair) {
   try {
-    return await horizon.loadAccount(kp.publicKey());
+    return await reach(STELLAR.horizon, () => horizon.loadAccount(kp.publicKey()));
   } catch (e) {
     if (!(e instanceof NotFoundError)) throw e;
   }
-  const r = await fetch(`${FRIENDBOT}/?addr=${kp.publicKey()}`);
+  const r = await reach(FRIENDBOT, () => fetch(`${FRIENDBOT}/?addr=${kp.publicKey()}`));
   if (!r.ok) throw new Error(`friendbot could not fund ${kp.publicKey()} (${r.status}); try again in a minute`);
-  return horizon.loadAccount(kp.publicKey());
+  return reach(STELLAR.horizon, () => horizon.loadAccount(kp.publicKey()));
 }
 
 async function trustUsdc(kp: Keypair) {
@@ -79,7 +93,7 @@ async function trustUsdc(kp: Keypair) {
     .setTimeout(60)
     .build();
   tx.sign(kp);
-  await horizon.submitTransaction(tx);
+  await reach(STELLAR.horizon, () => horizon.submitTransaction(tx));
 }
 
 const a = parse(anchorEnv);
@@ -111,8 +125,13 @@ console.log(`anchor signing key   ${signing.publicKey()}`);
 console.log(`anchor distribution  ${distribution.publicKey()}`);
 console.log(`relayer fee sponsor  ${sponsor.publicKey()}`);
 console.log("Funding on Stellar testnet...");
-await funded(sponsor);
-await trustUsdc(distribution);
+try {
+  await funded(sponsor);
+  await trustUsdc(distribution);
+} catch (e) {
+  console.error(e instanceof Error ? e.message : String(e));
+  process.exit(1);
+}
 console.log("Funded. The distribution account trusts testnet USDC.");
 if (!start) process.exit(0);
 
