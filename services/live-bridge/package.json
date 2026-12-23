@@ -13,7 +13,9 @@
     "e2e-checkout": "tsx e2eCheckout.ts",
     "demo-merchant": "tsx demoMerchant.ts",
     "evm": "tsx --env-file-if-exists=.env runEvm.ts",
-    "usd": "tsx usdAnchor.ts"
+    "usd": "tsx usdAnchor.ts",
+    "demo": "tsx demo.ts",
+    "demo-check": "tsx demoCheck.ts"
   },
   "dependencies": {
     "@cashout/core": "workspace:*",

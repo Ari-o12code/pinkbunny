@@ -1,0 +1,42 @@
+name: demo
+# Runs the README's one-command local demo on a clean runner against Stellar testnet.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      [
+        ".github/workflows/demo.yml",
+        "services/live-bridge/demo*.ts",
+        "services/*/src/server.ts",
+        "packages/core/src/envKeys.ts",
+      ]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: A missing key gives a plain message
+        run: |
+          if pnpm --filter @cashout/anchor start > anchor.log 2>&1; then exit 1; fi
+          cat anchor.log
+          grep -q 'is not set. Run "pnpm demo"' anchor.log
+          ! grep -q '    at ' anchor.log
+      - name: Start the demo
+        run: |
+          pnpm demo > demo.log 2>&1 &
+          pnpm demo:check
+      - name: No secret in the log and no key file tracked
+        if: always()
+        run: |
+          cat demo.log
+          ! grep -Eq 'S[A-Z2-7]{55}' demo.log
+          test -z "$(git status --porcelain --untracked-files=no)"
+          git check-ignore -q services/anchor/.env services/relayer/.env

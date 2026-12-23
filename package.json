@@ -4,6 +4,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "demo": "pnpm --filter @cashout/live-bridge demo",
+    "demo:check": "pnpm --filter @cashout/live-bridge demo-check",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint packages services apps/web/src",
