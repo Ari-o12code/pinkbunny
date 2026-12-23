@@ -557,7 +557,8 @@ button.link:hover {
   padding: 4px 12px;
   font-size: 13px;
 }
-@media (max-width: 820px) {
+/* Under the top bar where it would not fit beside a long wallet name. */
+@media (max-width: 900px) {
   .update-slot:empty {
     display: none;
   }
