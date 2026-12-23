@@ -10,7 +10,7 @@ Testnet and devnet only.
 - People who hold USDC on Solana, Base, Ethereum or Stellar and want it in a local bank or mobile-money account.
 - Apps that pay their users in USDC. The widget adds a cash-out, and the checkout takes payments from any of the four chains.
 
-## What's New Here
+## What PinkBunny Adds to Stellar
 
 - **One flow from another chain to a bank account.** A user sends USDC from Solana, Base or Ethereum, Circle CCTP V2 mints it on
   Stellar through the forwarder's `mint_and_forward`, and our SEP-24 anchor pays it out to a bank or mobile-money account. Circle
@@ -21,9 +21,10 @@ Testnet and devnet only.
 - **A bank payout on testnet.** Naira payouts go out as Paystack test-mode transfers to a bank account.
 - **A P2P route on Soroban.** Our escrow contract holds the USDC until a liquidity provider pays the bank, and refunds it after a
   deadline.
-- **One core, three surfaces.** The site, an embeddable cash-out widget and a checkout share the same bridge and payout code.
-- **Transfers that finish themselves.** A mint that waits on Circle finishes on a later visit, and a late or wrong payment to the
-  anchor goes back in USDC.
+- **The site, widget and checkout share one codebase.** The widget is an embeddable cash-out, and all three use the same
+  bridge and payout code.
+- **Interrupted transfers finish on the next visit.** A mint that waits on Circle completes then, and a late or wrong
+  payment to the anchor goes back in USDC.
 
 ## What Is Real and What Is Simulated
 
@@ -32,7 +33,7 @@ Testnet and devnet only.
 - Cedi, lira and US dollar payouts are simulated by our own anchor. No money leaves it.
 - The P2P route uses a real escrow contract on Stellar testnet. Our own anchor acts as the liquidity provider and pays through the Paystack test sandbox.
 
-## Layout
+## Repository Layout
 
 - `packages/core`: CCTP bridge pieces shared by the cash-out site and the checkout widget
   (hook data, Solana burn builder, burn guard, attested-message check, hidden sponsored Stellar account, Iris poller).
