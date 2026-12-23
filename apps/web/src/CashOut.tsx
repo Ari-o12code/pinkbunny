@@ -150,7 +150,6 @@ export function CashOut({
   // Paying out USDC already on the device account instead of sending more.
   const [fromHeld, setFromHeld] = useState(false);
   const newer = useNewVersion();
-  const restored = !!draft;
   // Keep the form when the page reloads for a new version. Waiting USDC is offered again after the reload.
   const form = useRef({ chainId, routeId, amount, account, bankCode, fromHeld });
   useEffect(() => {
@@ -501,7 +500,6 @@ export function CashOut({
   return (
     <>
       {newer && !busy && <UpdateBar />}
-      {restored && step === "form" && <p className="held">PinkBunny was updated. Your details are still here.</p>}
       {step === "form" && (
         <form
           className="cashout-form"
