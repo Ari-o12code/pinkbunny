@@ -33,6 +33,7 @@ export default function CheckoutPage() {
         <span className="tag">Testnet</span>
         <ConnectWallet />
       </header>
+      <UpdateSlot under />
       <section className="card" aria-live="polite">
         <Checkout order={order} onEvent={post} />
       </section>

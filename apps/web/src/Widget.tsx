@@ -34,6 +34,7 @@ export default function Widget() {
         <span className="tag">Testnet</span>
         <ConnectWallet />
       </header>
+      <UpdateSlot under />
       <section className="card" aria-live="polite">
         <CashOut preset={preset} onEvent={post} />
       </section>

@@ -39,6 +39,7 @@ export default function App() {
         <span className="tag">Testnet</span>
         <ConnectWallet />
       </header>
+      <UpdateSlot under />
 
       <main className="grid">
         <section className="hero">

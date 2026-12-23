@@ -2,16 +2,16 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { reloadKeepingForm } from "./staleChunk";
 
-const SLOT = "update-slot";
-
-/** Where the top bar holds the new-version notice. */
-export function UpdateSlot() {
-  return <div id={SLOT} className="update-slot" />;
+/** Where the page holds the new-version notice: in the top bar, or under it on narrow screens. */
+export function UpdateSlot({ under = false }: { under?: boolean }) {
+  return <div className={`update-slot ${under ? "under" : "in-bar"}`} />;
 }
 
-/** Shown on a tab running an older build, in the top bar when the page has one. Refresh keeps the form. */
+/** Shown on a tab running an older build, in the page's slots when it has them. Refresh keeps the form. */
 export function UpdateBar() {
-  const [slot] = useState(() => (typeof document === "undefined" ? null : document.getElementById(SLOT)));
+  const [slots] = useState(() =>
+    typeof document === "undefined" ? [] : [...document.querySelectorAll<HTMLElement>(".update-slot")],
+  );
   const bar = (
     <div className="update" role="status">
       <span>A new version of PinkBunny is ready.</span>
@@ -20,5 +20,5 @@ export function UpdateBar() {
       </button>
     </div>
   );
-  return slot ? createPortal(bar, slot) : bar;
+  return slots.length ? slots.map((s, i) => createPortal(bar, s, String(i))) : bar;
 }
