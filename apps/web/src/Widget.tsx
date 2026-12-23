@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { APP_NAME } from "./brand";
 import { BunnyMark } from "./BunnyMark";
+import { UpdateSlot } from "./UpdateBar";
 import { ConnectWallet } from "./ConnectWallet";
 import { CashOut, type CashOutEvent } from "./CashOut";
 import { CHAINS } from "./chains";
@@ -29,6 +30,7 @@ export default function Widget() {
       <header className="top">
         <BunnyMark />
         <strong>{APP_NAME}</strong>
+        <UpdateSlot />
         <span className="tag">Testnet</span>
         <ConnectWallet />
       </header>

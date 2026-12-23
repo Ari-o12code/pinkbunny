@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { APP_NAME } from "./brand";
 import { BunnyMark } from "./BunnyMark";
+import { UpdateSlot } from "./UpdateBar";
 import { ConnectWallet } from "./ConnectWallet";
 import { Checkout, type CheckoutEvent } from "./Checkout";
 import { CHAINS } from "./chains";
@@ -28,6 +29,7 @@ export default function CheckoutPage() {
       <header className="top">
         <BunnyMark />
         <strong>{APP_NAME}</strong>
+        <UpdateSlot />
         <span className="tag">Testnet</span>
         <ConnectWallet />
       </header>
