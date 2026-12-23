@@ -30,3 +30,17 @@ export async function waitingUsdc(onResume?: () => void, deps: Deps = live()): P
     await deps.sleep(3_000);
   }
 }
+
+/** Reads the waiting USDC after a payout that spent `used` of `before`, until Horizon shows the spend. */
+export async function waitingAfter(
+  before: number,
+  used: number,
+  read: () => Promise<number>,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((ok) => setTimeout(ok, ms)),
+): Promise<number> {
+  for (let i = 0; ; i++) {
+    const left = await read();
+    if (used <= 0 || left < before || i >= 5) return left;
+    await sleep(1_000);
+  }
+}

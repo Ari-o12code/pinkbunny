@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { SERVER_MIN } from "@cashout/core/src/limits";
-import { TEST_ACCOUNT, amountError, heldAmountError, heldPayout, parseUsdc } from "../src/validate";
+import { TEST_ACCOUNT, amountError, defaultAmount, heldAmountError, heldPayout, parseUsdc } from "../src/validate";
 import { ROUTES } from "../src/routes";
-import { heldForm } from "../src/services/heldForm";
+import { anotherSend, heldForm } from "../src/services/heldForm";
+import { waitingAfter } from "../src/services/waiting";
 import { fundingFor } from "../src/services/flow";
 import type { LastSend } from "../src/services/lastSend";
 
@@ -84,5 +85,50 @@ describe("waiting USDC on a wallet send", () => {
 
   it("burns the whole amount when nothing waits", () => {
     expect(fundingFor(0n, u(1), fee)).toEqual({ use: 0n, burn: u(1) });
+  });
+});
+
+describe("sending another after a payout", () => {
+  it("opens a wallet send, not the finished waiting payout", () => {
+    expect(anotherSend(true, "0.899900", "TRY")).toEqual({ fromHeld: false, amount: defaultAmount("TRY") });
+  });
+
+  it("keeps the amount of a wallet send", () => {
+    expect(anotherSend(false, "3", "TRY")).toEqual({ fromHeld: false, amount: "3" });
+  });
+
+  it("reads again until the spent USDC is gone", async () => {
+    const reads = [0.8999, 0.8999, 0];
+    let naps = 0;
+    const left = await waitingAfter(
+      0.8999,
+      0.8999,
+      async () => reads.shift()!,
+      async () => void naps++,
+    );
+    expect(left).toBe(0);
+    expect(naps).toBe(2);
+  });
+
+  it("reads once when nothing waiting was spent", async () => {
+    let n = 0;
+    const left = await waitingAfter(
+      0.5,
+      0,
+      async () => (n++, 0.5),
+      async () => {},
+    );
+    expect([left, n]).toEqual([0.5, 1]);
+  });
+
+  it("gives up after a few reads", async () => {
+    let n = 0;
+    const left = await waitingAfter(
+      0.5,
+      0.5,
+      async () => (n++, 0.5),
+      async () => {},
+    );
+    expect([left, n]).toEqual([0.5, 6]);
   });
 });

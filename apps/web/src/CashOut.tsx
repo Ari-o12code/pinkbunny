@@ -12,7 +12,7 @@ import {
 } from "./services/flow";
 import { lastSendStore } from "./services/lastSend";
 import { fundingFor } from "./services/flow";
-import { heldForm } from "./services/heldForm";
+import { anotherSend, heldForm } from "./services/heldForm";
 import { STANDARD_PLAN, planBridge, type BridgeFees, type BridgePlan } from "@cashout/core/src/bridgeFee";
 import { FeeInfo } from "./FeeInfo";
 import { cashOutStep, steps } from "./stages";
@@ -143,7 +143,8 @@ export function CashOut({
   // undefined while Circle's fees load, null when they could not be read.
   const [fees, setFees] = useState<BridgeFees | null>();
   // USDC left on this device's account by an earlier cash-out, or "resuming" while a burn finishes.
-  const [waiting, setWaiting] = useState<number | "resuming">(0);
+  // null while it is read again after a payout, so the banner never shows a spent balance.
+  const [waiting, setWaiting] = useState<number | "resuming" | null>(0);
   const arrived = useRef<(() => void) | null>(null);
   const askedP2p = useRef(false);
   // Paying out USDC already on the device account instead of sending more.
@@ -269,7 +270,9 @@ export function CashOut({
   const bankErr = route.p2p && banks.length && !banks.some((b) => b.code === bankCode) ? "Pick your bank" : "";
   const valid = !amountErr && !accountErr && !bankErr;
 
-  const last = useMemo(() => lastSendStore().load(), []);
+  const [last, setLast] = useState(() => lastSendStore().load());
+  const spent = useRef({ before: 0, used: 0 });
+  const reads = useRef(0);
   /** Fills the form from the last unfinished cash-out and pays it out with the waiting USDC. */
   const finishHeld = () => {
     if (typeof waiting !== "number" || waiting <= 0) return;
@@ -311,13 +314,33 @@ export function CashOut({
     setStep("review");
     return false;
   };
-  /** After a payout, the banner shows what still waits, and the last send stays on record while any does. */
+  /** After a run, the banner shows what still waits, and the last send stays on record while any does. */
   const afterPayout = async () => {
+    const id = ++reads.current;
+    const { before, used } = spent.current;
     const left = await fresh(() => import("./services/waiting"))
-      .then((w) => w.waitingUsdc())
+      .then((w) => w.waitingAfter(before, used, () => w.waitingUsdc()))
       .catch(() => 0);
-    setWaiting(left);
+    if (id !== reads.current) return;
     if (left <= 0) lastSendStore().clear();
+    setLast(lastSendStore().load());
+    setWaiting(left);
+  };
+  const markSpend = () => {
+    const before = typeof waiting === "number" ? waiting : 0;
+    const used = fromHeld ? q.units : covered || partial ? funding!.use : 0n;
+    spent.current = { before, used: Number(used) / 1e6 };
+  };
+  const sendAnother = () => {
+    const next = anotherSend(fromHeld, amount, route.currency);
+    setFromHeld(next.fromHeld);
+    setAmount(next.amount);
+    setFunding(null);
+    setFundsChanged(false);
+    setWaiting(null);
+    if (run?.error) spent.current = { ...spent.current, used: 0 };
+    setStep("form");
+    void afterPayout();
   };
 
   const remember = () => {
@@ -332,6 +355,7 @@ export function CashOut({
 
   async function startP2p() {
     if (!(await sameFunding())) return;
+    markSpend();
     remember();
     const stages = stagesFor(source.kind, true);
     setRun({
@@ -410,6 +434,7 @@ export function CashOut({
       popup?.close();
       return;
     }
+    markSpend();
     remember();
     const stages = stagesFor(source.kind);
     setRun({
@@ -788,7 +813,7 @@ export function CashOut({
             </button>
           )}
           {run.error && <RunError error={run.error} faucet={run.faucet} />}
-          {(run.done || run.error) && <button onClick={() => setStep("form")}>Send another</button>}
+          {(run.done || run.error) && <button onClick={sendAnother}>Send another</button>}
         </div>
       )}
     </>
@@ -920,9 +945,17 @@ const savedLabel = (r: Recipient) => {
 };
 
 /** `from` is the chain of an unfinished cash-out ("" when unknown); undefined means none is on record. */
-export function Waiting({ held, from, onFinish }: { held: number | "resuming"; from?: string; onFinish?: () => void }) {
+export function Waiting({
+  held,
+  from,
+  onFinish,
+}: {
+  held: number | "resuming" | null;
+  from?: string;
+  onFinish?: () => void;
+}) {
   if (held === "resuming") return <p className="waiting">Finishing your last transfer…</p>;
-  if (held <= 0) return null;
+  if (held === null || held <= 0) return null;
   const amt = Math.floor(held * 1e4) / 1e4;
   return (
     <div className="waiting">
