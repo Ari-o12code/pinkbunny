@@ -119,9 +119,13 @@ if (!start) process.exit(0);
 const pnpm = process.env.npm_execpath;
 const run = (name: string, filter: string, script: string): ChildProcess => {
   const args = ["--filter", filter, script];
-  const child = pnpm
-    ? spawn(process.execPath, [pnpm, ...args], { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
-    : spawn("pnpm", args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  // pnpm may run as a JavaScript file or as a native binary.
+  const [cmd, cmdArgs] = !pnpm
+    ? ["pnpm", args]
+    : /\.[cm]?js$/.test(pnpm)
+      ? [process.execPath, [pnpm, ...args]]
+      : [pnpm, args];
+  const child = spawn(cmd, cmdArgs, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   const tag = (chunk: Buffer) =>
     chunk
       .toString()
