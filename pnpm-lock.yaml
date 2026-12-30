@@ -276,8 +276,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@hono/node-server':
-        specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.3)
+        specifier: ^2.2.0
+        version: 2.2.0(hono@5.0.3)
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
         version: 17.5.0(debug@4.4.3)
@@ -332,8 +332,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@hono/node-server':
-        specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.3)
+        specifier: ^2.2.0
+        version: 2.2.0(hono@5.0.3)
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
         version: 17.5.0(debug@4.4.3)
@@ -369,8 +369,8 @@ importers:
         specifier: workspace:*
         version: link:../relayer
       '@hono/node-server':
-        specifier: ^2.1.13
-        version: 2.1.13(hono@5.0.3)
+        specifier: ^2.2.0
+        version: 2.2.0(hono@5.0.3)
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
         version: 17.5.0(debug@4.4.3)
@@ -570,9 +570,9 @@ packages:
   '@fontsource/montserrat@5.3.1':
     resolution: {integrity: sha512-VdIu3cnNYsyqT7MNt6IV9vLdSjFnoI+ZoZwSoY6Rs28fWKsd9kZ76JcwE2i9ONC98Tkadvrhjy838WMnGa+NwQ==}
 
-  '@hono/node-server@2.1.13':
-    resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
-    engines: {node: '>=20'}
+  '@hono/node-server@2.2.0':
+    resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
 
@@ -2189,7 +2189,7 @@ snapshots:
 
   '@fontsource/montserrat@5.3.1': {}
 
-  '@hono/node-server@2.1.13(hono@5.0.3)':
+  '@hono/node-server@2.2.0(hono@5.0.3)':
     dependencies:
       hono: 5.0.3
 
